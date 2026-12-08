@@ -25,19 +25,52 @@ class _PassengerDetailsScreenState extends ConsumerState<PassengerDetailsScreen>
   final _formKey = GlobalKey<FormState>();
   final _phoneCtrl = TextEditingController();
   final _emailCtrl = TextEditingController();
-  final _phoneFocus = FocusNode();
-  final _emailFocus = FocusNode();
-  final _phoneKey = GlobalKey();
-  final _emailKey = GlobalKey();
+  FocusNode? _phoneFocus;
+  FocusNode? _emailFocus;
+  GlobalKey? _phoneKey;
+  GlobalKey? _emailKey;
   late final List<TextEditingController> _nameCtrls;
   late final List<TextEditingController> _ageCtrls;
-  late final List<FocusNode> _nameFocusNodes;
-  late final List<FocusNode> _ageFocusNodes;
-  late final List<GlobalKey> _nameKeys;
-  late final List<GlobalKey> _ageKeys;
+  List<FocusNode>? _nameFocusNodes;
+  List<FocusNode>? _ageFocusNodes;
+  List<GlobalKey>? _nameKeys;
+  List<GlobalKey>? _ageKeys;
   late final List<String> _genders;
-  final List<Timer> _scrollTimers = [];
+  List<Timer>? _scrollTimers;
   List<Map<String, dynamic>> _savedPassengers = [];
+
+  void _ensureFocusHelpers(int count) {
+    if (_phoneFocus == null) {
+      _phoneFocus = FocusNode();
+      _phoneKey = GlobalKey();
+      _bindFocusScroll(_phoneFocus!, _phoneKey!);
+    }
+    if (_emailFocus == null) {
+      _emailFocus = FocusNode();
+      _emailKey = GlobalKey();
+      _bindFocusScroll(_emailFocus!, _emailKey!);
+    }
+    _nameFocusNodes ??= <FocusNode>[];
+    _ageFocusNodes ??= <FocusNode>[];
+    _nameKeys ??= <GlobalKey>[];
+    _ageKeys ??= <GlobalKey>[];
+    _scrollTimers ??= <Timer>[];
+
+    while (_nameFocusNodes!.length < count) {
+      final node = FocusNode();
+      final key = GlobalKey();
+      _bindFocusScroll(node, key);
+      _nameFocusNodes!.add(node);
+      _nameKeys!.add(key);
+    }
+    while (_ageFocusNodes!.length < count) {
+      final node = FocusNode();
+      final key = GlobalKey();
+      _bindFocusScroll(node, key);
+      _ageFocusNodes!.add(node);
+      _ageKeys!.add(key);
+    }
+  }
 
   @override
   void initState() {
@@ -52,32 +85,24 @@ class _PassengerDetailsScreenState extends ConsumerState<PassengerDetailsScreen>
       (i) => TextEditingController(text: i == 0 ? (user?.fullName ?? '') : ''),
     );
     _ageCtrls = List.generate(seats.length, (_) => TextEditingController());
-    _nameFocusNodes = List.generate(seats.length, (_) => FocusNode());
-    _ageFocusNodes = List.generate(seats.length, (_) => FocusNode());
-    _nameKeys = List.generate(seats.length, (_) => GlobalKey());
-    _ageKeys = List.generate(seats.length, (_) => GlobalKey());
     _genders = List.generate(
       seats.length,
       (i) => seats[i].genderRestriction == 'FEMALE_ONLY' ? 'FEMALE' : 'MALE',
     );
-    _bindFocusScroll(_phoneFocus, _phoneKey);
-    _bindFocusScroll(_emailFocus, _emailKey);
-    for (var i = 0; i < seats.length; i++) {
-      _bindFocusScroll(_nameFocusNodes[i], _nameKeys[i]);
-      _bindFocusScroll(_ageFocusNodes[i], _ageKeys[i]);
-    }
+    _ensureFocusHelpers(seats.length);
     _loadSaved();
   }
 
   void _bindFocusScroll(FocusNode node, GlobalKey key) {
     node.addListener(() {
       if (!node.hasFocus) return;
-      for (final t in _scrollTimers) {
+      final timers = _scrollTimers ??= <Timer>[];
+      for (final t in timers) {
         t.cancel();
       }
-      _scrollTimers.clear();
+      timers.clear();
       for (final delayMs in const [80, 260, 420]) {
-        _scrollTimers.add(
+        timers.add(
           Timer(Duration(milliseconds: delayMs), () {
             final ctx = key.currentContext;
             if (!mounted || !node.hasFocus || ctx == null || !ctx.mounted) return;
@@ -108,11 +133,11 @@ class _PassengerDetailsScreenState extends ConsumerState<PassengerDetailsScreen>
 
   @override
   void dispose() {
-    for (final t in _scrollTimers) {
+    for (final t in _scrollTimers ?? const <Timer>[]) {
       t.cancel();
     }
-    _phoneFocus.dispose();
-    _emailFocus.dispose();
+    _phoneFocus?.dispose();
+    _emailFocus?.dispose();
     _phoneCtrl.dispose();
     _emailCtrl.dispose();
     for (final c in _nameCtrls) {
@@ -121,10 +146,10 @@ class _PassengerDetailsScreenState extends ConsumerState<PassengerDetailsScreen>
     for (final c in _ageCtrls) {
       c.dispose();
     }
-    for (final n in _nameFocusNodes) {
+    for (final n in _nameFocusNodes ?? const <FocusNode>[]) {
       n.dispose();
     }
-    for (final n in _ageFocusNodes) {
+    for (final n in _ageFocusNodes ?? const <FocusNode>[]) {
       n.dispose();
     }
     super.dispose();
@@ -160,6 +185,7 @@ class _PassengerDetailsScreenState extends ConsumerState<PassengerDetailsScreen>
     final scheme = Theme.of(context).colorScheme;
     final seats = ref.watch(seatSelectionProvider.notifier).selectedSeats;
     final checkout = ref.watch(checkoutProvider);
+    _ensureFocusHelpers(seats.length);
 
     return CommonScaffold(
       resizeToAvoidBottomInset: false,
@@ -220,10 +246,10 @@ class _PassengerDetailsScreenState extends ConsumerState<PassengerDetailsScreen>
                         seat: seats[index],
                         nameController: _nameCtrls[index],
                         ageController: _ageCtrls[index],
-                        nameFocusNode: _nameFocusNodes[index],
-                        nameFieldKey: _nameKeys[index],
-                        ageFocusNode: _ageFocusNodes[index],
-                        ageFieldKey: _ageKeys[index],
+                        nameFocusNode: _nameFocusNodes![index],
+                        nameFieldKey: _nameKeys![index],
+                        ageFocusNode: _ageFocusNodes![index],
+                        ageFieldKey: _ageKeys![index],
                         selectedGender: _genders[index],
                         onGenderChanged: (g) => setState(() => _genders[index] = g),
                         savedPassengers: _savedPassengers,

@@ -246,7 +246,7 @@ export async function reserveSeats(
       releasedSeatIds,
       reused: false,
     };
-  });
+  }, { maxWait: 10000, timeout: 25000 });
 
   if (!result.reused) {
     if (result.releasedSeatIds.length > 0) {

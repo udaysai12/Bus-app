@@ -115,13 +115,44 @@ export function errorHandler(
       });
       return;
     }
+    if (err.code === 'P2028') {
+      if (env.NODE_ENV !== 'test') {
+        console.warn(`[PrismaTimeout] ${req.method} ${req.originalUrl}: ${err.message}`);
+      }
+      res.status(503).json({
+        success: false,
+        code: 'TRANSACTION_TIMEOUT',
+        message: 'Request timed out while processing your booking. Please try again.',
+      });
+      return;
+    }
+    if (env.NODE_ENV !== 'test') {
+      console.error(`[PrismaError:${err.code}] ${req.method} ${req.originalUrl}:`, err);
+    }
+    res.status(500).json({
+      success: false,
+      code: 'DATABASE_ERROR',
+      message: 'We could not complete your request due to a server error. Please try again.',
+    });
+    return;
   }
 
-  if (err instanceof Prisma.PrismaClientValidationError) {
-    res.status(400).json({
+  if (
+    err instanceof Prisma.PrismaClientValidationError ||
+    err instanceof Prisma.PrismaClientUnknownRequestError ||
+    err instanceof Prisma.PrismaClientInitializationError ||
+    err instanceof Prisma.PrismaClientRustPanicError
+  ) {
+    if (env.NODE_ENV !== 'test') {
+      console.error(`[PrismaClientError] ${req.method} ${req.originalUrl}:`, err);
+    }
+    const isValidation = err instanceof Prisma.PrismaClientValidationError;
+    res.status(isValidation ? 400 : 503).json({
       success: false,
-      code: 'DATABASE_VALIDATION_ERROR',
-      message: 'Invalid query or data parameters.',
+      code: isValidation ? 'DATABASE_VALIDATION_ERROR' : 'DATABASE_UNAVAILABLE',
+      message: isValidation
+        ? 'Invalid request data.'
+        : 'Service is temporarily unavailable. Please try again shortly.',
     });
     return;
   }
@@ -141,13 +172,18 @@ export function errorHandler(
     return;
   }
 
-  const message = err instanceof Error ? err.message : 'Internal server error';
   if (env.NODE_ENV !== 'test') {
     console.error(`[ErrorHandler] ${req.method} ${req.originalUrl}:`, err);
   }
+  const rawMessage = err instanceof Error ? err.message : '';
+  const looksInternal =
+    /\/app\/|\\dist\\|Prisma|invocation in|at async |ECONN|ETIMEDOUT/i.test(rawMessage);
   res.status(500).json({
     success: false,
     code: 'INTERNAL_SERVER_ERROR',
-    message: env.NODE_ENV === 'production' ? 'Internal server error' : message,
+    message:
+      env.NODE_ENV === 'production' || !rawMessage || looksInternal
+        ? 'Something went wrong on our server. Please try again shortly.'
+        : rawMessage,
   });
 }

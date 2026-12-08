@@ -1,7 +1,9 @@
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lsd_travels/core/di/injection_container.dart';
+import 'package:lsd_travels/core/network/api_exception.dart';
 import 'package:lsd_travels/core/theme/app_theme.dart';
 import 'package:lsd_travels/features/authentication/models/user_model.dart';
 import 'package:lsd_travels/features/authentication/providers/auth_provider.dart';
@@ -246,6 +248,27 @@ void main() {
     expect(find.text('Payment Pending'), findsOneWidget);
     expect(find.text('Continue Payment'), findsOneWidget);
     expect(tester.takeException(), isNull);
+  });
+
+  test('ApiException sanitizes internal Prisma/stack server errors into user-friendly copy', () {
+    final req = RequestOptions(path: '/api/v1/bookings');
+    final dioErr = DioException(
+      requestOptions: req,
+      type: DioExceptionType.badResponse,
+      response: Response(
+        requestOptions: req,
+        statusCode: 500,
+        data: const {
+          'success': false,
+          'code': 'INTERNAL_SERVER_ERROR',
+          'message': 'Invalid `tx.booking.findUnique()` invocation in /app/dist/modules/bookings/bookings.service.js:129:27',
+        },
+      ),
+    );
+    final parsed = ApiException.fromDio(dioErr);
+    expect(parsed.message, 'Server error occurred. Please try again later.');
+    expect(parsed.message.contains('tx.'), isFalse);
+    expect(parsed.message.contains('/app/dist/'), isFalse);
   });
 }
 

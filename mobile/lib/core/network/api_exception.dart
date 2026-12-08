@@ -85,7 +85,7 @@ class ApiException implements Exception {
         msg = '${firstEntry.key}: ${firstEntry.value.first}';
       }
 
-      if (msg.isEmpty) {
+      if (msg.isEmpty || (status != null && status >= 500) || _looksTechnicalError(msg)) {
         msg = _fallbackMessageForStatus(status);
       }
 
@@ -179,6 +179,16 @@ class ApiException implements Exception {
       }
     }
     return parsed.isEmpty ? null : parsed;
+  }
+
+  static bool _looksTechnicalError(String msg) {
+    final lower = msg.toLowerCase();
+    return lower.contains('prisma') ||
+        lower.contains('invocation in') ||
+        lower.contains('/app/dist/') ||
+        lower.contains('transaction api error') ||
+        lower.contains('tx.') ||
+        lower.contains('at async ');
   }
 
   static String _fallbackMessageForStatus(int? status) {

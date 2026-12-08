@@ -190,6 +190,10 @@ export async function verifyPayment(
       where: { id: payment.bookingId },
       data: { status: BookingStatus.CONFIRMED },
     });
+    await tx.bookingSeat.updateMany({
+      where: { bookingId: payment.bookingId, status: BookingSeatStatus.CANCELLED },
+      data: { status: BookingSeatStatus.CONFIRMED },
+    });
     if (payment.booking.reservationId) {
       await tx.seatReservation.updateMany({
         where: { groupId: payment.booking.reservationId },

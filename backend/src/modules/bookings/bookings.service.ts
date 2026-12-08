@@ -191,7 +191,7 @@ export async function listUserBookings(userId: string, tab?: string) {
     where: { userId },
     include: {
       passengers: true,
-      seats: { include: { seat: true } },
+      seats: { include: { seat: true, passenger: true } },
       boardingPoint: true,
       droppingPoint: true,
       payments: { orderBy: { createdAt: 'desc' }, take: 1 },

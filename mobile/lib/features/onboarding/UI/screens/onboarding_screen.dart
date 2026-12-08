@@ -85,41 +85,51 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                       onPageChanged: (idx) => setState(() => _pageIndex = idx),
                       itemBuilder: (context, index) {
                         final slide = _slides[index];
-                        return Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 28),
-                          child: Column(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              const Spacer(flex: 2),
-                              OnboardingArtwork(type: slide.type),
-                              const SizedBox(height: 18),
-                              _PillIndicators(
-                                count: _slides.length,
-                                activeIndex: _pageIndex,
-                              ),
-                              const SizedBox(height: 22),
-                              Text(
-                                slide.title,
-                                textAlign: TextAlign.center,
-                                style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                                      fontSize: 21,
-                                      fontWeight: FontWeight.w700,
-                                      color: AppColors.primaryCharcoal,
+                        return LayoutBuilder(
+                          builder: (context, constraints) {
+                            final compact = constraints.maxHeight < 430;
+                            final artHeight =
+                                (constraints.maxHeight * (compact ? 0.36 : 0.42)).clamp(120.0, 230.0);
+                            return SingleChildScrollView(
+                              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 8),
+                              child: ConstrainedBox(
+                                constraints: BoxConstraints(
+                                  minHeight: (constraints.maxHeight - 16).clamp(0.0, double.infinity),
+                                ),
+                                child: Column(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  children: [
+                                    OnboardingArtwork(type: slide.type, maxHeight: artHeight),
+                                    SizedBox(height: compact ? 12 : 18),
+                                    _PillIndicators(
+                                      count: _slides.length,
+                                      activeIndex: _pageIndex,
                                     ),
-                              ),
-                              const SizedBox(height: 12),
-                              Text(
-                                slide.subtitle,
-                                textAlign: TextAlign.center,
-                                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                                      fontSize: 13.5,
-                                      height: 1.5,
-                                      color: AppColors.secondaryText,
+                                    SizedBox(height: compact ? 14 : 22),
+                                    Text(
+                                      slide.title,
+                                      textAlign: TextAlign.center,
+                                      style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                                            fontSize: compact ? 18.5 : 21,
+                                            fontWeight: FontWeight.w700,
+                                            color: AppColors.primaryCharcoal,
+                                          ),
                                     ),
+                                    SizedBox(height: compact ? 8 : 12),
+                                    Text(
+                                      slide.subtitle,
+                                      textAlign: TextAlign.center,
+                                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                                            fontSize: compact ? 12.5 : 13.5,
+                                            height: 1.45,
+                                            color: AppColors.secondaryText,
+                                          ),
+                                    ),
+                                  ],
+                                ),
                               ),
-                              const Spacer(flex: 2),
-                            ],
-                          ),
+                            );
+                          },
                         );
                       },
                     ),

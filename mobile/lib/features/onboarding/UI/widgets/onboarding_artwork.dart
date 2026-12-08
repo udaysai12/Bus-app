@@ -22,15 +22,20 @@ class OnboardingWaveBackground extends StatelessWidget {
 }
 
 class OnboardingArtwork extends StatelessWidget {
-  const OnboardingArtwork({super.key, required this.type});
+  const OnboardingArtwork({
+    super.key,
+    required this.type,
+    this.maxHeight = 230,
+  });
 
   final OnboardingSlideType type;
+  final double maxHeight;
 
   @override
   Widget build(BuildContext context) {
     return SizedBox(
-      height: 230,
-      width: 280,
+      height: maxHeight,
+      width: (maxHeight * 1.22).clamp(160.0, 280.0),
       child: CustomPaint(
         painter: switch (type) {
           OnboardingSlideType.dateAndTime => _DateCalendarPainter(),

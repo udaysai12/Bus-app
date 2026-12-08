@@ -390,11 +390,14 @@ class _OtpDigitRowState extends State<OtpDigitRow> {
     return Row(
       mainAxisAlignment: MainAxisAlignment.center,
       children: List.generate(6, (i) {
-        return Container(
-          width: 44,
-          height: 48,
-          margin: const EdgeInsets.symmetric(horizontal: 4),
-          child: TextField(
+        return Expanded(
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 46),
+              child: Container(
+                height: 48,
+                margin: const EdgeInsets.symmetric(horizontal: 3),
+                child: TextField(
             controller: _ctrls[i],
             focusNode: _nodes[i],
             textAlign: TextAlign.center,
@@ -424,6 +427,9 @@ class _OtpDigitRowState extends State<OtpDigitRow> {
                 _nodes[i - 1].requestFocus();
               }
             },
+          ),
+              ),
+            ),
           ),
         );
       }),

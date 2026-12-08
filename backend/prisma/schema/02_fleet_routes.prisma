@@ -1,0 +1,198 @@
+model City {
+  id        String   @id @default(uuid())
+  name      String
+  state     String
+  code      String   @unique
+  latitude  Float?
+  longitude Float?
+  isPopular Boolean  @default(false) @map("is_popular")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  stations          BusStation[]
+  originRoutes      BusRoute[]   @relation("OriginCity")
+  destinationRoutes BusRoute[]   @relation("DestinationCity")
+
+  @@index([name])
+  @@index([isPopular])
+  @@map("cities")
+}
+
+model BusStation {
+  id        String   @id @default(uuid())
+  cityId    String   @map("city_id")
+  name      String
+  address   String
+  landmark  String?
+  latitude  Float?
+  longitude Float?
+  createdAt DateTime @default(now()) @map("created_at")
+
+  city           City            @relation(fields: [cityId], references: [id], onDelete: Cascade)
+  routeStops     RouteStop[]
+  boardingPoints BoardingPoint[]
+  droppingPoints DroppingPoint[]
+
+  @@index([cityId])
+  @@map("bus_stations")
+}
+
+model BusOperator {
+  id           String   @id @default(uuid())
+  name         String   @unique
+  description  String?
+  logoUrl      String?  @map("logo_url")
+  rating       Float    @default(4.5)
+  contactPhone String?  @map("contact_phone")
+  isActive     Boolean  @default(true) @map("is_active")
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  buses Bus[]
+
+  @@map("bus_operators")
+}
+
+model Bus {
+  id                 String      @id @default(uuid())
+  operatorId         String      @map("operator_id")
+  seatLayoutId       String      @map("seat_layout_id")
+  name               String
+  busNumber          String      @unique @map("bus_number")
+  category           BusCategory @default(AC_SLEEPER)
+  isAc               Boolean     @default(true) @map("is_ac")
+  hasSleeper         Boolean     @default(true) @map("has_sleeper")
+  hasSeater          Boolean     @default(false) @map("has_seater")
+  axleType           String      @default("SINGLE_AXLE") @map("axle_type")
+  totalSeats         Int         @map("total_seats")
+  womenFriendly      Boolean     @default(true) @map("women_friendly")
+  images             Json        @default("[]")
+  rating             Float       @default(4.5)
+  totalReviews       Int         @default(0) @map("total_reviews")
+  cancellationPolicy String?     @map("cancellation_policy")
+  passengerPolicy    String?     @map("passenger_policy")
+  isActive           Boolean     @default(true) @map("is_active")
+  deletedAt          DateTime?   @map("deleted_at")
+  createdAt          DateTime    @default(now()) @map("created_at")
+  updatedAt          DateTime    @updatedAt @map("updated_at")
+
+  operator   BusOperator   @relation(fields: [operatorId], references: [id])
+  seatLayout SeatLayout    @relation(fields: [seatLayoutId], references: [id])
+  amenities  BusAmenity[]
+  schedules  BusSchedule[]
+  reviews    Review[]
+
+  @@index([operatorId])
+  @@index([category, isAc])
+  @@map("buses")
+}
+
+model BusAmenity {
+  id    String  @id @default(uuid())
+  busId String  @map("bus_id")
+  code  String
+  label String
+  icon  String?
+
+  bus Bus @relation(fields: [busId], references: [id], onDelete: Cascade)
+
+  @@unique([busId, code])
+  @@map("bus_amenities")
+}
+
+model BusRoute {
+  id                String   @id @default(uuid())
+  originCityId      String   @map("origin_city_id")
+  destinationCityId String   @map("destination_city_id")
+  distanceKm        Int      @map("distance_km")
+  durationMinutes   Int      @map("duration_minutes")
+  isPopular         Boolean  @default(false) @map("is_popular")
+  isActive          Boolean  @default(true) @map("is_active")
+  createdAt         DateTime @default(now()) @map("created_at")
+
+  originCity      City            @relation("OriginCity", fields: [originCityId], references: [id])
+  destinationCity City            @relation("DestinationCity", fields: [destinationCityId], references: [id])
+  stops           RouteStop[]
+  boardingPoints  BoardingPoint[]
+  droppingPoints  DroppingPoint[]
+  schedules       BusSchedule[]
+
+  @@index([originCityId, destinationCityId])
+  @@map("bus_routes")
+}
+
+model RouteStop {
+  id            String  @id @default(uuid())
+  routeId       String  @map("route_id")
+  stationId     String  @map("station_id")
+  stopOrder     Int     @map("stop_order")
+  offsetMinutes Int     @map("offset_minutes")
+  landmark      String?
+
+  route   BusRoute   @relation(fields: [routeId], references: [id], onDelete: Cascade)
+  station BusStation @relation(fields: [stationId], references: [id])
+
+  @@unique([routeId, stopOrder])
+  @@map("route_stops")
+}
+
+model BoardingPoint {
+  id               String  @id @default(uuid())
+  routeId          String  @map("route_id")
+  stationId        String? @map("station_id")
+  name             String
+  address          String
+  landmark         String?
+  offsetMinutes    Int     @default(0) @map("offset_minutes")
+  reportingMinutes Int     @default(15) @map("reporting_minutes")
+  latitude         Float?
+  longitude        Float?
+
+  route    BusRoute    @relation(fields: [routeId], references: [id], onDelete: Cascade)
+  station  BusStation? @relation(fields: [stationId], references: [id])
+  bookings Booking[]
+
+  @@index([routeId])
+  @@map("boarding_points")
+}
+
+model DroppingPoint {
+  id            String  @id @default(uuid())
+  routeId       String  @map("route_id")
+  stationId     String? @map("station_id")
+  name          String
+  address       String
+  landmark      String?
+  offsetMinutes Int     @default(0) @map("offset_minutes")
+  latitude      Float?
+  longitude     Float?
+
+  route    BusRoute    @relation(fields: [routeId], references: [id], onDelete: Cascade)
+  station  BusStation? @relation(fields: [stationId], references: [id])
+  bookings Booking[]
+
+  @@index([routeId])
+  @@map("dropping_points")
+}
+
+model BusSchedule {
+  id            String         @id @default(uuid())
+  busId         String         @map("bus_id")
+  routeId       String         @map("route_id")
+  departureTime DateTime       @map("departure_time")
+  arrivalTime   DateTime       @map("arrival_time")
+  baseFare      Float          @map("base_fare")
+  status        ScheduleStatus @default(SCHEDULED)
+  isActive      Boolean        @default(true) @map("is_active")
+  createdAt     DateTime       @default(now()) @map("created_at")
+  updatedAt     DateTime       @updatedAt @map("updated_at")
+
+  bus          Bus               @relation(fields: [busId], references: [id])
+  route        BusRoute          @relation(fields: [routeId], references: [id])
+  reservations SeatReservation[]
+  bookings     Booking[]
+  bookingSeats BookingSeat[]
+
+  @@index([routeId, departureTime])
+  @@index([departureTime, status])
+  @@map("bus_schedules")
+}

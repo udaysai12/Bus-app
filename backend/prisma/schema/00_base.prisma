@@ -1,0 +1,115 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  CUSTOMER
+  ADMIN
+  SUPER_ADMIN
+}
+
+enum Gender {
+  MALE
+  FEMALE
+  OTHER
+}
+
+enum BusCategory {
+  AC_SLEEPER
+  AC_SEATER
+  NON_AC_SLEEPER
+  NON_AC_SEATER
+  AC_SEATER_SLEEPER
+  VOLVO_MULTI_AXLE
+}
+
+enum DeckType {
+  LOWER
+  UPPER
+}
+
+enum SeatType {
+  SEATER
+  SLEEPER
+}
+
+enum BerthType {
+  LOWER_SEATER
+  LOWER_SINGLE_SLEEPER
+  LOWER_DOUBLE_SLEEPER
+  UPPER_SINGLE_SLEEPER
+  UPPER_DOUBLE_SLEEPER
+}
+
+enum GenderRestriction {
+  NONE
+  FEMALE_ONLY
+  MALE_ONLY
+}
+
+enum ScheduleStatus {
+  SCHEDULED
+  BOARDING
+  IN_TRANSIT
+  COMPLETED
+  CANCELLED
+}
+
+enum ReservationStatus {
+  ACTIVE
+  CONVERTED
+  EXPIRED
+  RELEASED
+}
+
+enum BookingStatus {
+  PENDING_PAYMENT
+  CONFIRMED
+  PARTIALLY_CANCELLED
+  CANCELLED
+  COMPLETED
+  FAILED
+}
+
+enum BookingSeatStatus {
+  CONFIRMED
+  CANCELLED
+}
+
+enum PaymentProvider {
+  MOCK
+  RAZORPAY
+}
+
+enum PaymentStatus {
+  CREATED
+  PENDING
+  SUCCESS
+  FAILED
+  TIMEOUT
+  REFUNDED
+}
+
+enum DiscountType {
+  PERCENTAGE
+  FLAT
+}
+
+enum RefundStatus {
+  INITIATED
+  PROCESSING
+  COMPLETED
+  FAILED
+}
+
+enum TicketStatus {
+  OPEN
+  IN_PROGRESS
+  RESOLVED
+  CLOSED
+}

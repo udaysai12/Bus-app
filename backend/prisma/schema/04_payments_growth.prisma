@@ -1,0 +1,197 @@
+model Payment {
+  id               String          @id @default(uuid())
+  bookingId        String          @map("booking_id")
+  provider         PaymentProvider @default(MOCK)
+  amount           Float
+  currency         String          @default("INR")
+  gatewayOrderId   String?         @unique @map("gateway_order_id")
+  gatewayPaymentId String?         @map("gateway_payment_id")
+  gatewaySignature String?         @map("gateway_signature")
+  status           PaymentStatus   @default(CREATED)
+  failureReason    String?         @map("failure_reason")
+  paidAt           DateTime?       @map("paid_at")
+  createdAt        DateTime        @default(now()) @map("created_at")
+  updatedAt        DateTime        @updatedAt @map("updated_at")
+
+  booking      Booking              @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  transactions PaymentTransaction[]
+
+  @@index([bookingId])
+  @@map("payments")
+}
+
+model PaymentTransaction {
+  id           String        @id @default(uuid())
+  paymentId    String        @map("payment_id")
+  eventType    String        @map("event_type")
+  gatewayTxnId String?       @map("gateway_txn_id")
+  status       PaymentStatus
+  rawPayload   Json          @default("{}") @map("raw_payload")
+  createdAt    DateTime      @default(now()) @map("created_at")
+
+  payment Payment @relation(fields: [paymentId], references: [id], onDelete: Cascade)
+
+  @@index([paymentId])
+  @@map("payment_transactions")
+}
+
+model Cancellation {
+  id              String   @id @default(uuid())
+  bookingId       String   @map("booking_id")
+  cancellationRef String   @unique @map("cancellation_ref")
+  cancelledSeats  Json     @map("cancelled_seats")
+  reason          String
+  cancellationFee Float    @map("cancellation_fee")
+  refundAmount    Float    @map("refund_amount")
+  isPartial       Boolean  @default(false) @map("is_partial")
+  createdAt       DateTime @default(now()) @map("created_at")
+
+  booking Booking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  refund  Refund?
+
+  @@index([bookingId])
+  @@map("cancellations")
+}
+
+model Refund {
+  id             String       @id @default(uuid())
+  cancellationId String       @unique @map("cancellation_id")
+  refundRef      String       @unique @map("refund_ref")
+  amount         Float
+  status         RefundStatus @default(INITIATED)
+  processedAt    DateTime?    @map("processed_at")
+  createdAt      DateTime     @default(now()) @map("created_at")
+  updatedAt      DateTime     @updatedAt @map("updated_at")
+
+  cancellation Cancellation @relation(fields: [cancellationId], references: [id], onDelete: Cascade)
+
+  @@map("refunds")
+}
+
+model Coupon {
+  id               String       @id @default(uuid())
+  code             String       @unique
+  title            String
+  description      String
+  discountType     DiscountType @map("discount_type")
+  discountValue    Float        @map("discount_value")
+  minBookingAmount Float        @default(0) @map("min_booking_amount")
+  maxDiscount      Float?       @map("max_discount")
+  validFrom        DateTime     @map("valid_from")
+  validUntil       DateTime     @map("valid_until")
+  usageLimit       Int          @default(1000) @map("usage_limit")
+  usedCount        Int          @default(0) @map("used_count")
+  firstBookingOnly Boolean      @default(false) @map("first_booking_only")
+  isActive         Boolean      @default(true) @map("is_active")
+  createdAt        DateTime     @default(now()) @map("created_at")
+
+  redemptions CouponRedemption[]
+
+  @@index([code, isActive])
+  @@map("coupons")
+}
+
+model CouponRedemption {
+  id             String   @id @default(uuid())
+  couponId       String   @map("coupon_id")
+  userId         String   @map("user_id")
+  bookingId      String   @map("booking_id")
+  discountAmount Float    @map("discount_amount")
+  redeemedAt     DateTime @default(now()) @map("redeemed_at")
+
+  coupon  Coupon  @relation(fields: [couponId], references: [id])
+  booking Booking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+
+  @@index([couponId, userId])
+  @@map("coupon_redemptions")
+}
+
+model Review {
+  id        String   @id @default(uuid())
+  userId    String   @map("user_id")
+  busId     String   @map("bus_id")
+  rating    Int
+  comment   String?
+  createdAt DateTime @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  bus  Bus  @relation(fields: [busId], references: [id], onDelete: Cascade)
+
+  @@index([busId])
+  @@map("reviews")
+}
+
+model Notification {
+  id        String    @id @default(uuid())
+  userId    String    @map("user_id")
+  title     String
+  body      String
+  type      String
+  isRead    Boolean   @default(false) @map("is_read")
+  readAt    DateTime? @map("read_at")
+  metadata  Json      @default("{}")
+  createdAt DateTime  @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, isRead])
+  @@map("notifications")
+}
+
+model UserNotificationPreference {
+  id                String  @id @default(uuid())
+  userId            String  @unique @map("user_id")
+  bookingUpdates    Boolean @default(true) @map("booking_updates")
+  journeyReminders  Boolean @default(true) @map("journey_reminders")
+  promotionalOffers Boolean @default(true) @map("promotional_offers")
+  pushEnabled       Boolean @default(true) @map("push_enabled")
+  emailEnabled      Boolean @default(true) @map("email_enabled")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("user_notification_preferences")
+}
+
+model SupportTicket {
+  id          String       @id @default(uuid())
+  userId      String       @map("user_id")
+  bookingPnr  String?      @map("booking_pnr")
+  category    String
+  subject     String
+  description String
+  status      TicketStatus @default(OPEN)
+  createdAt   DateTime     @default(now()) @map("created_at")
+  updatedAt   DateTime     @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, status])
+  @@map("support_tickets")
+}
+
+model AdminUser {
+  id         String   @id @default(uuid())
+  userId     String   @unique @map("user_id")
+  department String   @default("Operations")
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  user      User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  auditLogs AuditLog[]
+
+  @@map("admin_users")
+}
+
+model AuditLog {
+  id          String   @id @default(uuid())
+  adminUserId String   @map("admin_user_id")
+  action      String
+  entity      String
+  entityId    String?  @map("entity_id")
+  metadata    Json     @default("{}")
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  adminUser AdminUser @relation(fields: [adminUserId], references: [id], onDelete: Cascade)
+
+  @@index([adminUserId])
+  @@map("audit_logs")
+}

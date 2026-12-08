@@ -1,0 +1,90 @@
+import path from 'path';
+import express from 'express';
+import cors from 'cors';
+import helmet from 'helmet';
+import morgan from 'morgan';
+import rateLimit from 'express-rate-limit';
+import swaggerUi from 'swagger-ui-express';
+import { env } from './config/env';
+import { swaggerSpec } from './config/swagger';
+import { errorHandler, notFoundHandler } from './middlewares/errorHandler';
+import authRoutes from './modules/auth/auth.routes';
+import usersRoutes from './modules/users/users.routes';
+import passengersRoutes from './modules/passengers/passengers.routes';
+import locationsRoutes from './modules/locations/locations.routes';
+import searchRoutes from './modules/search/search.routes';
+import seatReservationsRoutes from './modules/seat-reservations/seatReservations.routes';
+import boardingDroppingRoutes from './modules/boarding-points/boardingDropping.routes';
+import couponsRoutes from './modules/coupons/coupons.routes';
+import bookingsRoutes from './modules/bookings/bookings.routes';
+import paymentsRoutes from './modules/payments/payments.routes';
+import cancellationsRoutes from './modules/cancellations/cancellations.routes';
+import notificationsRoutes from './modules/notifications/notifications.routes';
+import reviewsRoutes from './modules/reviews/reviews.routes';
+import supportRoutes from './modules/support/support.routes';
+import adminRoutes from './modules/admin/admin.routes';
+
+export function createApp() {
+  const app = express();
+  app.set('trust proxy', 1);
+
+  app.use(helmet());
+  app.use(
+    cors({
+      origin: env.CORS_ORIGIN === '*' ? true : env.CORS_ORIGIN.split(','),
+      credentials: true,
+    })
+  );
+  app.use(express.json({ limit: '10mb' }));
+  if (env.NODE_ENV !== 'test') {
+    app.use(morgan('dev'));
+  }
+
+  const limiter = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    max: 500,
+    standardHeaders: true,
+    legacyHeaders: false,
+    handler: (_req, res) => {
+      res.status(429).json({
+        success: false,
+        code: 'RATE_LIMIT_EXCEEDED',
+        message: 'Too many requests. Please wait a moment and try again.',
+      });
+    },
+  });
+  app.use('/api', limiter);
+
+  app.use('/uploads', express.static(path.resolve(process.cwd(), 'uploads')));
+  app.use('/api/docs', swaggerUi.serve, swaggerUi.setup(swaggerSpec));
+  app.get('/api/docs.json', (_req, res) => res.json(swaggerSpec));
+
+  app.get('/health', (_req, res) => {
+    res.json({
+      success: true,
+      service: 'lsd-travels-backend',
+      timestamp: new Date().toISOString(),
+    });
+  });
+
+  const prefix = env.API_PREFIX;
+  app.use(`${prefix}/auth`, authRoutes);
+  app.use(`${prefix}/users`, usersRoutes);
+  app.use(`${prefix}/passengers`, passengersRoutes);
+  app.use(`${prefix}/locations`, locationsRoutes);
+  app.use(prefix, searchRoutes);
+  app.use(prefix, seatReservationsRoutes);
+  app.use(prefix, boardingDroppingRoutes);
+  app.use(prefix, couponsRoutes);
+  app.use(`${prefix}/bookings`, bookingsRoutes);
+  app.use(`${prefix}/payments`, paymentsRoutes);
+  app.use(prefix, cancellationsRoutes);
+  app.use(`${prefix}/notifications`, notificationsRoutes);
+  app.use(`${prefix}/reviews`, reviewsRoutes);
+  app.use(`${prefix}/support`, supportRoutes);
+  app.use(`${prefix}/admin`, adminRoutes);
+
+  app.use(notFoundHandler);
+  app.use(errorHandler);
+  return app;
+}

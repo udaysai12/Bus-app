@@ -1,0 +1,51 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: lsd_travels_postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: lsd_user
+      POSTGRES_PASSWORD: lsd_password
+      POSTGRES_DB: lsd_travels
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U lsd_user -d lsd_travels"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: lsd_travels_backend
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    env_file:
+      - .env.example
+    environment:
+      DATABASE_URL: postgresql://lsd_user:lsd_password@postgres:5432/lsd_travels?schema=public
+    ports:
+      - "4000:4000"
+    volumes:
+      - backend_uploads:/app/uploads
+
+  admin:
+    build:
+      context: ./admin
+      dockerfile: Dockerfile
+    container_name: lsd_travels_admin
+    restart: unless-stopped
+    depends_on:
+      - backend
+    ports:
+      - "5173:80"
+
+volumes:
+  postgres_data:
+  backend_uploads:

@@ -1,0 +1,30 @@
+import { NextFunction, Request, Response } from 'express';
+import { sendSuccess } from '../../utils/apiResponse';
+import * as usersService from './users.service';
+
+export async function getMe(req: Request, res: Response, next: NextFunction): Promise<void> {
+  try {
+    const user = await usersService.getMyProfile(req.user!.sub);
+    sendSuccess(res, user, 'User profile retrieved');
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function updateMe(req: Request, res: Response, next: NextFunction): Promise<void> {
+  try {
+    const user = await usersService.updateMyProfile(req.user!.sub, req.body);
+    sendSuccess(res, user, 'User profile updated');
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function deleteMe(req: Request, res: Response, next: NextFunction): Promise<void> {
+  try {
+    const result = await usersService.deleteMyAccount(req.user!.sub);
+    sendSuccess(res, result, 'Account deleted');
+  } catch (err) {
+    next(err);
+  }
+}

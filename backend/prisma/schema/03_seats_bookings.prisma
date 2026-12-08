@@ -1,0 +1,142 @@
+model SeatLayout {
+  id             String   @id @default(uuid())
+  name           String   @unique
+  version        Int      @default(1)
+  totalDecks     Int      @default(2) @map("total_decks")
+  rows           Int
+  columns        Int
+  schemaMetadata Json     @default("{}") @map("schema_metadata")
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  buses Bus[]
+  seats Seat[]
+
+  @@map("seat_layouts")
+}
+
+model Seat {
+  id                String            @id @default(uuid())
+  layoutId          String            @map("layout_id")
+  seatNumber        String            @map("seat_number")
+  deck              DeckType          @default(LOWER)
+  row               Int
+  column            Int
+  seatType          SeatType          @default(SLEEPER) @map("seat_type")
+  berthType         BerthType         @default(LOWER_SINGLE_SLEEPER) @map("berth_type")
+  genderRestriction GenderRestriction @default(NONE) @map("gender_restriction")
+  priceMultiplier   Float             @default(1.0) @map("price_multiplier")
+  isWindow          Boolean           @default(false) @map("is_window")
+  posX              Float             @default(0) @map("pos_x")
+  posY              Float             @default(0) @map("pos_y")
+  posZ              Float             @default(0) @map("pos_z")
+  rotationY         Float             @default(0) @map("rotation_y")
+  width             Float             @default(0.6)
+  height            Float             @default(0.4)
+  depth             Float             @default(1.8)
+
+  layout       SeatLayout        @relation(fields: [layoutId], references: [id], onDelete: Cascade)
+  reservations SeatReservation[]
+  bookingSeats BookingSeat[]
+
+  @@unique([layoutId, seatNumber])
+  @@index([layoutId, deck])
+  @@map("seats")
+}
+
+model SeatReservation {
+  id             String            @id @default(uuid())
+  scheduleId     String            @map("schedule_id")
+  seatId         String            @map("seat_id")
+  userId         String            @map("user_id")
+  groupId        String            @map("group_id")
+  status         ReservationStatus @default(ACTIVE)
+  expiresAt      DateTime          @map("expires_at")
+  idempotencyKey String?           @map("idempotency_key")
+  createdAt      DateTime          @default(now()) @map("created_at")
+  updatedAt      DateTime          @updatedAt @map("updated_at")
+
+  schedule BusSchedule @relation(fields: [scheduleId], references: [id], onDelete: Cascade)
+  seat     Seat        @relation(fields: [seatId], references: [id], onDelete: Cascade)
+  user     User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([scheduleId, seatId, status])
+  @@index([groupId])
+  @@index([expiresAt, status])
+  @@map("seat_reservations")
+}
+
+model Booking {
+  id              String        @id @default(uuid())
+  pnr             String        @unique
+  bookingRef      String        @unique @map("booking_ref")
+  userId          String        @map("user_id")
+  scheduleId      String        @map("schedule_id")
+  boardingPointId String        @map("boarding_point_id")
+  droppingPointId String        @map("dropping_point_id")
+  reservationId   String?       @map("reservation_id")
+  contactPhone    String        @map("contact_phone")
+  contactEmail    String        @map("contact_email")
+  baseFare        Float         @map("base_fare")
+  taxAmount       Float         @map("tax_amount")
+  convenienceFee  Float         @map("convenience_fee")
+  discountAmount  Float         @default(0) @map("discount_amount")
+  totalAmount     Float         @map("total_amount")
+  couponCode      String?       @map("coupon_code")
+  status          BookingStatus @default(PENDING_PAYMENT)
+  ticketPdfUrl    String?       @map("ticket_pdf_url")
+  idempotencyKey  String?       @unique @map("idempotency_key")
+  createdAt       DateTime      @default(now()) @map("created_at")
+  updatedAt       DateTime      @updatedAt @map("updated_at")
+
+  user              User               @relation(fields: [userId], references: [id])
+  schedule          BusSchedule        @relation(fields: [scheduleId], references: [id])
+  boardingPoint     BoardingPoint      @relation(fields: [boardingPointId], references: [id])
+  droppingPoint     DroppingPoint      @relation(fields: [droppingPointId], references: [id])
+  passengers        BookingPassenger[]
+  seats             BookingSeat[]
+  payments          Payment[]
+  cancellations     Cancellation[]
+  couponRedemptions CouponRedemption[]
+
+  @@index([userId, status])
+  @@index([scheduleId])
+  @@map("bookings")
+}
+
+model BookingPassenger {
+  id            String   @id @default(uuid())
+  bookingId     String   @map("booking_id")
+  fullName      String   @map("full_name")
+  age           Int
+  gender        Gender
+  passengerType String   @default("ADULT") @map("passenger_type")
+  status        String   @default("CONFIRMED")
+  createdAt     DateTime @default(now()) @map("created_at")
+
+  booking     Booking      @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  bookingSeat BookingSeat?
+
+  @@index([bookingId])
+  @@map("booking_passengers")
+}
+
+model BookingSeat {
+  id          String            @id @default(uuid())
+  bookingId   String            @map("booking_id")
+  scheduleId  String            @map("schedule_id")
+  seatId      String            @map("seat_id")
+  passengerId String            @unique @map("passenger_id")
+  fare        Float
+  status      BookingSeatStatus @default(CONFIRMED)
+  createdAt   DateTime          @default(now()) @map("created_at")
+
+  booking   Booking          @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  schedule  BusSchedule      @relation(fields: [scheduleId], references: [id])
+  seat      Seat             @relation(fields: [seatId], references: [id])
+  passenger BookingPassenger @relation(fields: [passengerId], references: [id])
+
+  @@index([scheduleId, seatId, status])
+  @@index([bookingId])
+  @@map("booking_seats")
+}

@@ -214,4 +214,32 @@ class CheckoutNotifier extends Notifier<CheckoutState> {
       return false;
     }
   }
+
+  Future<bool> resumePendingBookingPayment(Map<String, dynamic> booking) async {
+    final bookingId = booking['id']?.toString() ?? '';
+    if (bookingId.isEmpty) return false;
+
+    state = state.copyWith(isSubmitting: true, errorMessage: null, errorCode: null);
+    try {
+      final order = await _repo.createPaymentOrder(bookingId);
+      final rawSchedule = booking['schedule'];
+      final parsedSchedule = rawSchedule is Map<String, dynamic>
+          ? BusScheduleModel.fromJson(rawSchedule)
+          : state.schedule;
+      state = state.copyWith(
+        isSubmitting: false,
+        schedule: parsedSchedule,
+        createdBooking: booking,
+        paymentOrder: order,
+      );
+      return true;
+    } catch (e) {
+      state = state.copyWith(
+        isSubmitting: false,
+        errorMessage: e.toString(),
+        errorCode: e is ApiException ? e.code : null,
+      );
+      return false;
+    }
+  }
 }

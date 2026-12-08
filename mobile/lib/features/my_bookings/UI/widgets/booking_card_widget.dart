@@ -8,10 +8,14 @@ class BookingCardWidget extends StatelessWidget {
     super.key,
     required this.booking,
     required this.onTap,
+    this.onContinuePayment,
+    this.continuingPayment = false,
   });
 
   final Map<String, dynamic> booking;
   final VoidCallback onTap;
+  final VoidCallback? onContinuePayment;
+  final bool continuingPayment;
 
   Color _statusColor(String status) {
     return switch (status) {
@@ -231,6 +235,37 @@ class BookingCardWidget extends StatelessWidget {
                   ),
                 ],
               ),
+              if (status == 'PENDING_PAYMENT' && onContinuePayment != null) ...[
+                const SizedBox(height: 12),
+                SizedBox(
+                  width: double.infinity,
+                  child: FilledButton.icon(
+                    onPressed: continuingPayment ? null : onContinuePayment,
+                    style: FilledButton.styleFrom(
+                      backgroundColor: AppColors.accentRed,
+                      foregroundColor: Colors.white,
+                      padding: const EdgeInsets.symmetric(vertical: 11, horizontal: 14),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                    ),
+                    icon: continuingPayment
+                        ? const SizedBox(
+                            width: 15,
+                            height: 15,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: Colors.white,
+                            ),
+                          )
+                        : const Icon(Icons.payment_rounded, size: 17),
+                    label: Text(
+                      continuingPayment ? 'Opening Checkout...' : 'Continue Payment',
+                      style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
+                    ),
+                  ),
+                ),
+              ],
             ],
           ),
         ),

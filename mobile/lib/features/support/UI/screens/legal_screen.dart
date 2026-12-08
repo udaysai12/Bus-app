@@ -17,7 +17,7 @@ class LegalScreen extends StatelessWidget {
           const Text(
             '1. Passengers must carry valid government photo ID matching the ticket.\n'
             '2. Boarding closes 10 minutes prior to scheduled departure.\n'
-            '3. Cancellation refunds follow backend time-slab rules (>24h: 90%, 12-24h: 75%, 4-12h: 50%, <4h: 0%).\n'
+            '3. Cancellation refunds follow time-slab rules (24+ hrs: 90%, 12–24 hrs: 75%, 4–12 hrs: 50%, under 4 hrs: 0%).\n'
             '4. Seat locks expire automatically after 10 minutes if payment is incomplete.',
           ),
           const SizedBox(height: 20),

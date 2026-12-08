@@ -6,6 +6,7 @@ import 'package:lsd_travels/core/theme/app_theme.dart';
 import 'package:lsd_travels/features/authentication/models/user_model.dart';
 import 'package:lsd_travels/features/authentication/providers/auth_provider.dart';
 import 'package:lsd_travels/features/my_bookings/UI/screens/booking_detail_screen.dart';
+import 'package:lsd_travels/features/my_bookings/UI/widgets/booking_card_widget.dart';
 import 'package:lsd_travels/features/profile/UI/screens/profile_screen.dart';
 import 'package:lsd_travels/features/profile/UI/widgets/edit_profile_sheet.dart';
 import 'package:lsd_travels/features/profile/UI/widgets/profile_widgets.dart';
@@ -173,15 +174,77 @@ void main() {
     };
 
     await tester.pumpWidget(
-      MaterialApp(
-        theme: AppTheme.light(),
-        home: BookingDetailScreen(booking: booking),
+      ProviderScope(
+        child: MaterialApp(
+          theme: AppTheme.light(),
+          home: BookingDetailScreen(booking: booking),
+        ),
       ),
     );
     await tester.pump();
 
     expect(find.text('Seat L5 • Uday Sai'), findsOneWidget);
-    expect(find.text('Cancel Ticket / Seats'), findsNothing);
+    expect(find.text('Track'), findsOneWidget);
+    expect(find.text('Save'), findsOneWidget);
+    expect(find.text('Share'), findsOneWidget);
+    expect(find.text('Cancel'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Pending payment booking shows Continue Payment CTA in card and detail screen',
+      (tester) async {
+    final pendingBooking = <String, dynamic>{
+      'id': 'bk-pending-1',
+      'pnr': 'LSDPEND99',
+      'status': 'PENDING_PAYMENT',
+      'totalAmount': 1299,
+      'schedule': {
+        'departureTime': '2026-12-10T16:00:00.000Z',
+        'route': {
+          'originCity': {'name': 'Hyderabad'},
+          'destinationCity': {'name': 'Bengaluru'},
+        },
+      },
+      'seats': [
+        {
+          'seatId': 's-1',
+          'status': 'CONFIRMED',
+          'seat': {'seatNumber': 'L1'},
+          'passenger': {'fullName': 'Uday Sai'},
+        },
+      ],
+    };
+
+    var resumed = false;
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        home: Scaffold(
+          body: BookingCardWidget(
+            booking: pendingBooking,
+            onTap: () {},
+            onContinuePayment: () => resumed = true,
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    expect(find.text('Continue Payment'), findsOneWidget);
+    await tester.tap(find.text('Continue Payment'));
+    expect(resumed, isTrue);
+
+    await tester.pumpWidget(
+      ProviderScope(
+        child: MaterialApp(
+          theme: AppTheme.light(),
+          home: BookingDetailScreen(booking: pendingBooking),
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(find.text('Payment Pending'), findsOneWidget);
+    expect(find.text('Continue Payment'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }

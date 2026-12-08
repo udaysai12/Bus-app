@@ -365,7 +365,7 @@ class CancellationRefundCard extends StatelessWidget {
               borderRadius: BorderRadius.circular(12),
             ),
             child: Text(
-              'Policy: ≥24h before departure = 90% refund • 12–24h = 75% • 4–12h = 50% • <4h = 0%. Final amount is verified by backend.',
+              'Policy: 24+ hrs before departure: 90% refund • 12–24 hrs: 75% • 4–12 hrs: 50% • Under 4 hrs: 0%. Final amount is calculated at cancellation.',
               style: TextStyle(
                 fontSize: 11.5,
                 height: 1.4,

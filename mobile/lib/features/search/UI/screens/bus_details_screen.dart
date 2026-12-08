@@ -121,7 +121,7 @@ class BusDetailsScreen extends StatelessWidget {
                             Expanded(
                               child: Text(
                                 schedule.cancellationPolicy ??
-                                    '90% refund >24h before departure • 75% (12–24h) • 50% (4–12h) • No refund <4h.',
+                                    '90% refund 24+ hrs before departure • 75% (12–24 hrs) • 50% (4–12 hrs) • No refund under 4 hrs.',
                                 style: TextStyle(
                                   color: scheme.onSurfaceVariant,
                                   fontSize: 13,

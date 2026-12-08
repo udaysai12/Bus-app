@@ -9,6 +9,7 @@ import '../../../../core/theme/app_colors.dart';
 import '../../../../core/widgets/common_app_bar.dart';
 import '../../../../core/widgets/common_scaffold.dart';
 import '../../../../core/widgets/motion_widgets.dart';
+import '../../../../core/widgets/show_snack_bar.dart';
 import '../../../../core/widgets/state_views.dart';
 import '../../../authentication/authentication.dart';
 import '../../../booking_summary/booking_summary.dart';
@@ -27,6 +28,7 @@ class _MyBookingsScreenState extends ConsumerState<MyBookingsScreen> {
   final List<Map<String, dynamic>> _allBookings = [];
   bool _loading = true;
   String? _error;
+  String? _resumingBookingId;
 
   static const _tabLabels = ['Upcoming', 'Completed', 'Cancelled'];
 
@@ -85,6 +87,23 @@ class _MyBookingsScreenState extends ConsumerState<MyBookingsScreen> {
   void _selectTab(int idx) {
     if (_tabIndex == idx) return;
     setState(() => _tabIndex = idx);
+  }
+
+  Future<void> _continuePendingPayment(Map<String, dynamic> booking) async {
+    final id = booking['id']?.toString() ?? '';
+    if (id.isEmpty || _resumingBookingId != null) return;
+    setState(() => _resumingBookingId = id);
+    final ok = await ref.read(checkoutProvider.notifier).resumePendingBookingPayment(booking);
+    if (!mounted) return;
+    setState(() => _resumingBookingId = null);
+    if (ok) {
+      await AppNavigator.push(context, AppRoutes.payment);
+      if (mounted) _load(forceRefresh: true);
+    } else {
+      ShowSnackBar.error(
+        ref.read(checkoutProvider).errorMessage ?? 'Unable to resume payment',
+      );
+    }
   }
 
   bool _matchesTab(Map<String, dynamic> b, int tabIndex) {
@@ -236,25 +255,32 @@ class _MyBookingsScreenState extends ConsumerState<MyBookingsScreen> {
                                     itemCount: bookings.length,
                                     separatorBuilder: (_, __) => const SizedBox(height: 12),
                                     itemBuilder: (context, idx) {
-                                      final b = bookings[idx];
-                                      return AnimatedStaggerItem(
-                                        index: idx,
-                                        child: TactileTapScale(
-                                          child: BookingCardWidget(
-                                            booking: b,
-                                            onTap: () async {
-                                              await AppNavigator.push(
-                                                context,
-                                                AppRoutes.bookingDetail,
-                                                extra: b,
-                                              );
-                                              if (mounted) {
-                                                _load(forceRefresh: true);
-                                              }
-                                            },
+                                        final b = bookings[idx];
+                                        final isPending = b['status']?.toString().toUpperCase() ==
+                                            'PENDING_PAYMENT';
+                                        return AnimatedStaggerItem(
+                                          index: idx,
+                                          child: TactileTapScale(
+                                            child: BookingCardWidget(
+                                              booking: b,
+                                              continuingPayment:
+                                                  _resumingBookingId == b['id']?.toString(),
+                                              onContinuePayment: isPending
+                                                  ? () => _continuePendingPayment(b)
+                                                  : null,
+                                              onTap: () async {
+                                                await AppNavigator.push(
+                                                  context,
+                                                  AppRoutes.bookingDetail,
+                                                  extra: b,
+                                                );
+                                                if (mounted) {
+                                                  _load(forceRefresh: true);
+                                                }
+                                              },
+                                            ),
                                           ),
-                                        ),
-                                      );
+                                        );
                                     },
                                   ),
                                 ),

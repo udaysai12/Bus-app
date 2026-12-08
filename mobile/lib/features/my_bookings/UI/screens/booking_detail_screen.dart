@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import '../../../../app/routes/app_navigator.dart';
 import '../../../../app/routes/route_names.dart';
 import '../../../../core/di/injection_container.dart';
 import '../../../../core/extensions/datetime_extension.dart';
@@ -8,23 +10,25 @@ import '../../../../core/network/dio_client.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/utils/formatters.dart';
 import '../../../../core/utils/ticket_document_service.dart';
-import '../../../../core/widgets/app_button.dart';
 import '../../../../core/widgets/common_app_bar.dart';
 import '../../../../core/widgets/common_scaffold.dart';
 import '../../../../core/widgets/show_snack_bar.dart';
+import '../../../booking_summary/booking_summary.dart';
+import '../widgets/booking_detail_widgets.dart';
 
-class BookingDetailScreen extends StatefulWidget {
+class BookingDetailScreen extends ConsumerStatefulWidget {
   const BookingDetailScreen({super.key, required this.booking});
 
   final Map<String, dynamic> booking;
 
   @override
-  State<BookingDetailScreen> createState() => _BookingDetailScreenState();
+  ConsumerState<BookingDetailScreen> createState() => _BookingDetailScreenState();
 }
 
-class _BookingDetailScreenState extends State<BookingDetailScreen> {
+class _BookingDetailScreenState extends ConsumerState<BookingDetailScreen> {
   Map<String, dynamic>? _tracking;
   bool _loadingTrack = false;
+  bool _resumingPayment = false;
 
   Future<void> _fetchTracking() async {
     final scheduleId = widget.booking['scheduleId']?.toString();
@@ -60,6 +64,24 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
     }
   }
 
+  Future<void> _continuePendingPayment() async {
+    if (_resumingPayment) return;
+    setState(() => _resumingPayment = true);
+    final ok = await ref
+        .read(checkoutProvider.notifier)
+        .resumePendingBookingPayment(widget.booking);
+    if (!mounted) return;
+    setState(() => _resumingPayment = false);
+    if (ok) {
+      await AppNavigator.push(context, AppRoutes.payment);
+      if (mounted) context.pop();
+    } else {
+      ShowSnackBar.error(
+        ref.read(checkoutProvider).errorMessage ?? 'Unable to resume payment',
+      );
+    }
+  }
+
   String _resolvePassengerName(Map<dynamic, dynamic> seatEntry, List<dynamic> passengers) {
     final paxMap = seatEntry['passenger'];
     if (paxMap is Map && (paxMap['fullName']?.toString().trim().isNotEmpty ?? false)) {
@@ -86,9 +108,10 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
     final seatMaps = seats.whereType<Map>().toList();
     final hasActiveConfirmedSeats =
         seatMaps.any((m) => m['status']?.toString().toUpperCase() == 'CONFIRMED');
-    final allSeatsCancelled =
-        seatMaps.isNotEmpty && seatMaps.every((m) => m['status']?.toString().toUpperCase() == 'CANCELLED');
+    final allSeatsCancelled = seatMaps.isNotEmpty &&
+        seatMaps.every((m) => m['status']?.toString().toUpperCase() == 'CANCELLED');
     final status = allSeatsCancelled ? 'CANCELLED' : rawStatus;
+    final isPendingPayment = status == 'PENDING_PAYMENT';
     final canCancel =
         (status == 'CONFIRMED' || status == 'PARTIALLY_CANCELLED') && hasActiveConfirmedSeats;
     final schedule = b['schedule'] as Map<String, dynamic>? ?? const {};
@@ -96,6 +119,40 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
     final origin = (route['originCity'] as Map<String, dynamic>?)?['name'] ?? '';
     final dest = (route['destinationCity'] as Map<String, dynamic>?)?['name'] ?? '';
     final dep = DateTime.tryParse(schedule['departureTime']?.toString() ?? '')?.toLocal();
+    final totalAmount = (b['totalAmount'] as num?)?.toDouble() ?? 0;
+    final neutralAccent = Theme.of(context).colorScheme.onSurface;
+
+    final actions = <BookingDetailActionItem>[
+      BookingDetailActionItem(
+        label: 'Track',
+        icon: Icons.my_location_rounded,
+        accent: neutralAccent,
+        loading: _loadingTrack,
+        onTap: _fetchTracking,
+      ),
+      BookingDetailActionItem(
+        label: 'Save',
+        icon: Icons.picture_as_pdf_outlined,
+        accent: const Color(0xFF1D6CE0),
+        onTap: _saveTicketPdf,
+      ),
+      BookingDetailActionItem(
+        label: 'Share',
+        icon: Icons.share_outlined,
+        accent: AppColors.success,
+        onTap: _shareTicketPdf,
+      ),
+      if (canCancel)
+        BookingDetailActionItem(
+          label: 'Cancel',
+          icon: Icons.cancel_outlined,
+          accent: AppColors.accentRed,
+          onTap: () async {
+            final done = await context.push<bool>(AppRoutes.cancellation, extra: b);
+            if (done == true && context.mounted) context.pop();
+          },
+        ),
+    ];
 
     return CommonScaffold(
       appBar: CommonAppBar(title: 'Ticket ${b['pnr'] ?? ''}'),
@@ -116,7 +173,11 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
                     'Status: $status',
                     style: TextStyle(
                       fontWeight: FontWeight.w700,
-                      color: status == 'CANCELLED' ? AppColors.error : AppColors.accentRed,
+                      color: status == 'CANCELLED'
+                          ? AppColors.error
+                          : isPendingPayment
+                              ? AppColors.warning
+                              : AppColors.accentRed,
                     ),
                   ),
                   const Divider(height: 20),
@@ -152,7 +213,7 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
                   }),
                   const Divider(height: 20),
                   Text(
-                    'Amount: ${AppFormatters.currencyExact((b['totalAmount'] as num?)?.toDouble() ?? 0)}',
+                    'Amount: ${AppFormatters.currencyExact(totalAmount)}',
                     style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16),
                   ),
                 ],
@@ -160,6 +221,12 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
             ),
           ),
           const SizedBox(height: 14),
+          if (isPendingPayment)
+            PendingPaymentDetailBanner(
+              amount: totalAmount,
+              loading: _resumingPayment,
+              onContinue: _continuePendingPayment,
+            ),
           if (_tracking != null)
             Card(
               margin: const EdgeInsets.only(bottom: 14),
@@ -169,38 +236,7 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
                 subtitle: Text('Next stop: ${_tracking!['nextStop']}'),
               ),
             ),
-          AppButton(
-            label: 'Track Live Bus Location',
-            isPrimary: false,
-            isLoading: _loadingTrack,
-            icon: Icons.my_location,
-            onPressed: _fetchTracking,
-          ),
-          const SizedBox(height: 10),
-          AppButton(
-            label: 'Save / Print E-Ticket PDF',
-            isOutlined: true,
-            icon: Icons.picture_as_pdf_outlined,
-            onPressed: _saveTicketPdf,
-          ),
-          const SizedBox(height: 10),
-          AppButton(
-            label: 'Share E-Ticket PDF',
-            isOutlined: true,
-            icon: Icons.share_outlined,
-            onPressed: _shareTicketPdf,
-          ),
-          if (canCancel) ...[
-            const SizedBox(height: 10),
-            AppButton(
-              label: 'Cancel Ticket / Seats',
-              icon: Icons.cancel_outlined,
-              onPressed: () async {
-                final done = await context.push<bool>(AppRoutes.cancellation, extra: b);
-                if (done == true && context.mounted) context.pop();
-              },
-            ),
-          ],
+          BookingDetailActionRow(actions: actions),
         ],
       ),
     );

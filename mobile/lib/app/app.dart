@@ -46,10 +46,16 @@ class _LsdTravelsAppState extends ConsumerState<LsdTravelsApp> {
       themeAnimationDuration: const Duration(milliseconds: 360),
       themeAnimationCurve: Curves.easeInOutCubic,
       builder: (context, child) {
+        final mq = MediaQuery.of(context);
         final isDark = Theme.of(context).brightness == Brightness.dark;
-        return AnnotatedRegion(
-          value: isDark ? AppTheme.darkOverlayStyle : AppTheme.lightOverlayStyle,
-          child: child ?? const SizedBox.shrink(),
+        return MediaQuery(
+          data: mq.copyWith(
+            textScaler: mq.textScaler.clamp(minScaleFactor: 0.85, maxScaleFactor: 1.2),
+          ),
+          child: AnnotatedRegion(
+            value: isDark ? AppTheme.darkOverlayStyle : AppTheme.lightOverlayStyle,
+            child: child ?? const SizedBox.shrink(),
+          ),
         );
       },
       routeInformationProvider: _router.routeInformationProvider,

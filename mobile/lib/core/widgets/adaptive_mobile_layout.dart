@@ -4,7 +4,7 @@ class AdaptiveMobileLayout extends StatelessWidget {
   const AdaptiveMobileLayout({
     super.key,
     required this.child,
-    this.maxWidth = 480,
+    this.maxWidth = 520,
   });
 
   final Widget child;
@@ -13,7 +13,7 @@ class AdaptiveMobileLayout extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final size = MediaQuery.sizeOf(context);
-    if (size.shortestSide >= 600) {
+    if (size.width >= 600) {
       return Center(
         child: ConstrainedBox(
           constraints: BoxConstraints(maxWidth: maxWidth),

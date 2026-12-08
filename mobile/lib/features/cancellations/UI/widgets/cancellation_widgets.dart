@@ -425,17 +425,20 @@ class CancellationReasonCard extends StatelessWidget {
     required this.quickReasons,
     required this.selectedReason,
     required this.onReasonPick,
+    this.focusNode,
+    this.fieldKey,
   });
 
   final TextEditingController controller;
   final List<String> quickReasons;
   final String selectedReason;
   final ValueChanged<String> onReasonPick;
+  final FocusNode? focusNode;
+  final Key? fieldKey;
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
@@ -471,9 +474,7 @@ class CancellationReasonCard extends StatelessWidget {
                 ),
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(12),
-                  side: BorderSide(
-                    color: active ? AppColors.primaryCharcoal : scheme.outline,
-                  ),
+                  side: BorderSide(color: active ? AppColors.primaryCharcoal : scheme.outline),
                 ),
                 onSelected: (_) => onReasonPick(reason),
               );
@@ -481,8 +482,12 @@ class CancellationReasonCard extends StatelessWidget {
           ),
           const SizedBox(height: 12),
           TextField(
+            key: fieldKey,
             controller: controller,
+            focusNode: focusNode,
             textCapitalization: TextCapitalization.sentences,
+            textInputAction: TextInputAction.done,
+            scrollPadding: const EdgeInsets.only(bottom: 320),
             maxLength: 300,
             decoration: const InputDecoration(
               labelText: 'Additional Details',

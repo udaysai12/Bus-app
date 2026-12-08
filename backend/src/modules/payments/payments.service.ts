@@ -115,44 +115,47 @@ export async function verifyPayment(
           ? PaymentStatus.TIMEOUT
           : PaymentStatus.FAILED;
 
-    const updated = await prisma.$transaction(async (tx) => {
-      const p = await tx.payment.update({
-        where: { id: payment.id },
-        data: {
-          status: mappedStatus,
-          failureReason: input.failureReason ?? `Payment ${input.outcome.toLowerCase()}`,
-        },
-      });
-      await tx.paymentTransaction.create({
-        data: {
-          paymentId: payment.id,
-          eventType: `PAYMENT_${input.outcome}`,
-          gatewayTxnId: input.gatewayPaymentId,
-          status: mappedStatus,
-          rawPayload: input as never,
-        },
-      });
-      if (mappedStatus === PaymentStatus.FAILED || mappedStatus === PaymentStatus.TIMEOUT) {
-        await tx.booking.update({
-          where: { id: payment.bookingId },
-          data: { status: BookingStatus.FAILED },
+    const updated = await prisma.$transaction(
+      async (tx) => {
+        const p = await tx.payment.update({
+          where: { id: payment.id },
+          data: {
+            status: mappedStatus,
+            failureReason: input.failureReason ?? `Payment ${input.outcome.toLowerCase()}`,
+          },
         });
-        await tx.bookingSeat.updateMany({
-          where: { bookingId: payment.bookingId },
-          data: { status: BookingSeatStatus.CANCELLED },
+        await tx.paymentTransaction.create({
+          data: {
+            paymentId: payment.id,
+            eventType: `PAYMENT_${input.outcome}`,
+            gatewayTxnId: input.gatewayPaymentId,
+            status: mappedStatus,
+            rawPayload: input as never,
+          },
         });
-        if (payment.booking.reservationId) {
-          await tx.seatReservation.updateMany({
-            where: {
-              groupId: payment.booking.reservationId,
-              status: ReservationStatus.ACTIVE,
-            },
-            data: { status: ReservationStatus.RELEASED },
+        if (mappedStatus === PaymentStatus.FAILED || mappedStatus === PaymentStatus.TIMEOUT) {
+          await tx.booking.update({
+            where: { id: payment.bookingId },
+            data: { status: BookingStatus.FAILED },
           });
+          await tx.bookingSeat.updateMany({
+            where: { bookingId: payment.bookingId },
+            data: { status: BookingSeatStatus.CANCELLED },
+          });
+          if (payment.booking.reservationId) {
+            await tx.seatReservation.updateMany({
+              where: {
+                groupId: payment.booking.reservationId,
+                status: ReservationStatus.ACTIVE,
+              },
+              data: { status: ReservationStatus.RELEASED },
+            });
+          }
         }
-      }
-      return p;
-    });
+        return p;
+      },
+      { maxWait: 10000, timeout: 20000 }
+    );
 
     if (mappedStatus === PaymentStatus.FAILED || mappedStatus === PaymentStatus.TIMEOUT) {
       emitSeatEvent(
@@ -167,50 +170,53 @@ export async function verifyPayment(
     return { payment: updated, bookingStatus: BookingStatus.FAILED };
   }
 
-  const confirmed = await prisma.$transaction(async (tx) => {
-    const p = await tx.payment.update({
-      where: { id: payment.id },
-      data: {
-        status: PaymentStatus.SUCCESS,
-        gatewayPaymentId: input.gatewayPaymentId ?? `pay_mock_${Date.now()}`,
-        gatewaySignature: input.gatewaySignature ?? 'mock_verified_sig',
-        paidAt: new Date(),
-      },
-    });
-    await tx.paymentTransaction.create({
-      data: {
-        paymentId: payment.id,
-        eventType: 'PAYMENT_CAPTURED',
-        gatewayTxnId: p.gatewayPaymentId,
-        status: PaymentStatus.SUCCESS,
-        rawPayload: input as never,
-      },
-    });
-    await tx.booking.update({
-      where: { id: payment.bookingId },
-      data: { status: BookingStatus.CONFIRMED },
-    });
-    await tx.bookingSeat.updateMany({
-      where: { bookingId: payment.bookingId, status: BookingSeatStatus.CANCELLED },
-      data: { status: BookingSeatStatus.CONFIRMED },
-    });
-    if (payment.booking.reservationId) {
-      await tx.seatReservation.updateMany({
-        where: { groupId: payment.booking.reservationId },
-        data: { status: ReservationStatus.CONVERTED },
+  const confirmed = await prisma.$transaction(
+    async (tx) => {
+      const p = await tx.payment.update({
+        where: { id: payment.id },
+        data: {
+          status: PaymentStatus.SUCCESS,
+          gatewayPaymentId: input.gatewayPaymentId ?? `pay_mock_${Date.now()}`,
+          gatewaySignature: input.gatewaySignature ?? 'mock_verified_sig',
+          paidAt: new Date(),
+        },
       });
-    }
-    await tx.notification.create({
-      data: {
-        userId,
-        title: 'Booking Confirmed!',
-        body: `Your LSD Travels ticket (PNR: ${payment.booking.pnr}) from ${payment.booking.schedule.route.originCity.name} to ${payment.booking.schedule.route.destinationCity.name} is confirmed.`,
-        type: 'BOOKING',
-        metadata: { bookingId: payment.bookingId, pnr: payment.booking.pnr },
-      },
-    });
-    return p;
-  });
+      await tx.paymentTransaction.create({
+        data: {
+          paymentId: payment.id,
+          eventType: 'PAYMENT_CAPTURED',
+          gatewayTxnId: p.gatewayPaymentId,
+          status: PaymentStatus.SUCCESS,
+          rawPayload: input as never,
+        },
+      });
+      await tx.booking.update({
+        where: { id: payment.bookingId },
+        data: { status: BookingStatus.CONFIRMED },
+      });
+      await tx.bookingSeat.updateMany({
+        where: { bookingId: payment.bookingId, status: BookingSeatStatus.CANCELLED },
+        data: { status: BookingSeatStatus.CONFIRMED },
+      });
+      if (payment.booking.reservationId) {
+        await tx.seatReservation.updateMany({
+          where: { groupId: payment.booking.reservationId },
+          data: { status: ReservationStatus.CONVERTED },
+        });
+      }
+      await tx.notification.create({
+        data: {
+          userId,
+          title: 'Booking Confirmed!',
+          body: `Your LSD Travels ticket (PNR: ${payment.booking.pnr}) from ${payment.booking.schedule.route.originCity.name} to ${payment.booking.schedule.route.destinationCity.name} is confirmed.`,
+          type: 'BOOKING',
+          metadata: { bookingId: payment.bookingId, pnr: payment.booking.pnr },
+        },
+      });
+      return p;
+    },
+    { maxWait: 10000, timeout: 20000 }
+  );
 
   emitSeatEvent(
     'seat:booked',

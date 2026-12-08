@@ -88,10 +88,18 @@ class PassengerContactCard extends StatelessWidget {
     super.key,
     required this.phoneController,
     required this.emailController,
+    this.phoneFocusNode,
+    this.phoneFieldKey,
+    this.emailFocusNode,
+    this.emailFieldKey,
   });
 
   final TextEditingController phoneController;
   final TextEditingController emailController;
+  final FocusNode? phoneFocusNode;
+  final Key? phoneFieldKey;
+  final FocusNode? emailFocusNode;
+  final Key? emailFieldKey;
 
   @override
   Widget build(BuildContext context) {
@@ -142,10 +150,13 @@ class PassengerContactCard extends StatelessWidget {
           ),
           const SizedBox(height: 14),
           TextFormField(
+            key: phoneFieldKey,
             controller: phoneController,
+            focusNode: phoneFocusNode,
             keyboardType: TextInputType.phone,
             textInputAction: TextInputAction.next,
-            scrollPadding: const EdgeInsets.only(bottom: 120),
+            scrollPadding: const EdgeInsets.only(bottom: 340),
+            onFieldSubmitted: (_) => emailFocusNode?.requestFocus(),
             decoration: const InputDecoration(
               labelText: 'Mobile Number',
               hintText: '+91 9876543210',
@@ -155,10 +166,12 @@ class PassengerContactCard extends StatelessWidget {
           ),
           const SizedBox(height: 12),
           TextFormField(
+            key: emailFieldKey,
             controller: emailController,
+            focusNode: emailFocusNode,
             keyboardType: TextInputType.emailAddress,
             textInputAction: TextInputAction.next,
-            scrollPadding: const EdgeInsets.only(bottom: 120),
+            scrollPadding: const EdgeInsets.only(bottom: 340),
             decoration: const InputDecoration(
               labelText: 'Email Address',
               hintText: 'traveler@example.com',
@@ -183,6 +196,10 @@ class PassengerTravelerCard extends StatelessWidget {
     required this.onGenderChanged,
     required this.savedPassengers,
     required this.onApplySaved,
+    this.nameFocusNode,
+    this.nameFieldKey,
+    this.ageFocusNode,
+    this.ageFieldKey,
   });
 
   final int index;
@@ -193,6 +210,10 @@ class PassengerTravelerCard extends StatelessWidget {
   final ValueChanged<String> onGenderChanged;
   final List<Map<String, dynamic>> savedPassengers;
   final ValueChanged<Map<String, dynamic>> onApplySaved;
+  final FocusNode? nameFocusNode;
+  final Key? nameFieldKey;
+  final FocusNode? ageFocusNode;
+  final Key? ageFieldKey;
 
   @override
   Widget build(BuildContext context) {
@@ -289,10 +310,13 @@ class PassengerTravelerCard extends StatelessWidget {
           ),
           const SizedBox(height: 14),
           TextFormField(
+            key: nameFieldKey,
             controller: nameController,
+            focusNode: nameFocusNode,
             textCapitalization: TextCapitalization.words,
             textInputAction: TextInputAction.next,
-            scrollPadding: const EdgeInsets.only(bottom: 120),
+            scrollPadding: const EdgeInsets.only(bottom: 340),
+            onFieldSubmitted: (_) => ageFocusNode?.requestFocus(),
             decoration: const InputDecoration(
               labelText: 'Full Name',
               hintText: 'As per government ID',
@@ -307,10 +331,12 @@ class PassengerTravelerCard extends StatelessWidget {
               SizedBox(
                 width: 108,
                 child: TextFormField(
+                  key: ageFieldKey,
                   controller: ageController,
+                  focusNode: ageFocusNode,
                   keyboardType: TextInputType.number,
                   textInputAction: TextInputAction.done,
-                  scrollPadding: const EdgeInsets.only(bottom: 120),
+                  scrollPadding: const EdgeInsets.only(bottom: 340),
                   onFieldSubmitted: (_) => FocusScope.of(context).unfocus(),
                   decoration: const InputDecoration(
                     labelText: 'Age',

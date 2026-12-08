@@ -1,3 +1,4 @@
+import { v4 as uuidv4 } from 'uuid';
 import {
   BookingSeatStatus,
   BookingStatus,
@@ -37,7 +38,7 @@ export async function createBooking(
   if (input.idempotencyKey) {
     const existing = await prisma.booking.findUnique({
       where: { idempotencyKey: input.idempotencyKey },
-      include: { passengers: true, seats: { include: { seat: true } } },
+      include: { passengers: true, seats: { include: { seat: true, passenger: true } } },
     });
     if (existing) return existing;
   }
@@ -88,94 +89,97 @@ export async function createBooking(
 
   const totalAmount = Math.max(0, Math.round((baseFare + taxAmount + convenienceFee - discountAmount) * 100) / 100);
 
-  const createdBooking = await prisma.$transaction(async (tx) => {
-    await tx.$queryRaw`SELECT id FROM bus_schedules WHERE id = ${schedule.id} FOR UPDATE`;
+  const bookingId = await prisma.$transaction(
+    async (tx) => {
+      await tx.$queryRaw`SELECT id FROM bus_schedules WHERE id = ${schedule.id} FOR UPDATE`;
 
-    const conflicts = await tx.bookingSeat.findMany({
-      where: {
-        scheduleId: schedule.id,
-        seatId: { in: Array.from(reservedSeatIds) },
-        status: BookingSeatStatus.CONFIRMED,
-      },
-    });
-    if (conflicts.length > 0) {
-      throw new ConflictError('One or more seats were already booked', 'SEAT_UNAVAILABLE');
-    }
-
-    const booking = await tx.booking.create({
-      data: {
-        pnr: generatePnr(),
-        bookingRef: generateBookingRef(),
-        userId,
-        scheduleId: schedule.id,
-        boardingPointId: input.boardingPointId,
-        droppingPointId: input.droppingPointId,
-        reservationId: input.reservationId,
-        contactPhone: input.contactPhone,
-        contactEmail: input.contactEmail,
-        baseFare,
-        taxAmount,
-        convenienceFee,
-        discountAmount,
-        totalAmount,
-        couponCode: appliedCode,
-        status: BookingStatus.PENDING_PAYMENT,
-        idempotencyKey: input.idempotencyKey,
-      },
-    });
-
-    for (const p of input.passengers) {
-      const passenger = await tx.bookingPassenger.create({
-        data: {
-          bookingId: booking.id,
-          fullName: p.fullName,
-          age: p.age,
-          gender: p.gender,
-          passengerType: p.passengerType,
-        },
-      });
-      await tx.bookingSeat.create({
-        data: {
-          bookingId: booking.id,
+      const conflicts = await tx.bookingSeat.findMany({
+        where: {
           scheduleId: schedule.id,
-          seatId: p.seatId,
-          passengerId: passenger.id,
-          fare: seatPriceMap.get(p.seatId) ?? schedule.baseFare,
+          seatId: { in: Array.from(reservedSeatIds) },
           status: BookingSeatStatus.CONFIRMED,
         },
       });
-    }
+      if (conflicts.length > 0) {
+        throw new ConflictError('One or more seats were already booked', 'SEAT_UNAVAILABLE');
+      }
 
-    if (couponId) {
-      await tx.couponRedemption.create({
+      const booking = await tx.booking.create({
         data: {
-          couponId,
+          pnr: generatePnr(),
+          bookingRef: generateBookingRef(),
           userId,
-          bookingId: booking.id,
+          scheduleId: schedule.id,
+          boardingPointId: input.boardingPointId,
+          droppingPointId: input.droppingPointId,
+          reservationId: input.reservationId,
+          contactPhone: input.contactPhone,
+          contactEmail: input.contactEmail,
+          baseFare,
+          taxAmount,
+          convenienceFee,
           discountAmount,
+          totalAmount,
+          couponCode: appliedCode,
+          status: BookingStatus.PENDING_PAYMENT,
+          idempotencyKey: input.idempotencyKey,
         },
       });
-      await tx.coupon.update({
-        where: { id: couponId },
-        data: { usedCount: { increment: 1 } },
-      });
-    }
 
-    return tx.booking.findUnique({
-      where: { id: booking.id },
-      include: {
-        passengers: true,
-        seats: { include: { seat: true, passenger: true } },
-        boardingPoint: true,
-        droppingPoint: true,
-        schedule: {
-          include: {
-            bus: { include: { operator: true } },
-            route: { include: { originCity: true, destinationCity: true } },
+      const passengerRows = input.passengers.map((p) => ({
+        id: uuidv4(),
+        bookingId: booking.id,
+        fullName: p.fullName,
+        age: p.age,
+        gender: p.gender,
+        passengerType: p.passengerType,
+      }));
+      const seatRows = input.passengers.map((p, idx) => ({
+        bookingId: booking.id,
+        scheduleId: schedule.id,
+        seatId: p.seatId,
+        passengerId: passengerRows[idx].id,
+        fare: seatPriceMap.get(p.seatId) ?? schedule.baseFare,
+        status: BookingSeatStatus.CONFIRMED,
+      }));
+
+      await tx.bookingPassenger.createMany({ data: passengerRows });
+      await tx.bookingSeat.createMany({ data: seatRows });
+
+      if (couponId) {
+        await tx.couponRedemption.create({
+          data: {
+            couponId,
+            userId,
+            bookingId: booking.id,
+            discountAmount,
           },
+        });
+        await tx.coupon.update({
+          where: { id: couponId },
+          data: { usedCount: { increment: 1 } },
+        });
+      }
+
+      return booking.id;
+    },
+    { maxWait: 10000, timeout: 25000 }
+  );
+
+  const createdBooking = await prisma.booking.findUnique({
+    where: { id: bookingId },
+    include: {
+      passengers: true,
+      seats: { include: { seat: true, passenger: true } },
+      boardingPoint: true,
+      droppingPoint: true,
+      schedule: {
+        include: {
+          bus: { include: { operator: true } },
+          route: { include: { originCity: true, destinationCity: true } },
         },
       },
-    });
+    },
   });
 
   await redisCache.delByPrefix('search:buses:');

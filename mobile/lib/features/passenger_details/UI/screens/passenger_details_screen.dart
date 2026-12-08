@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../app/routes/app_navigator.dart';
@@ -24,9 +25,18 @@ class _PassengerDetailsScreenState extends ConsumerState<PassengerDetailsScreen>
   final _formKey = GlobalKey<FormState>();
   final _phoneCtrl = TextEditingController();
   final _emailCtrl = TextEditingController();
+  final _phoneFocus = FocusNode();
+  final _emailFocus = FocusNode();
+  final _phoneKey = GlobalKey();
+  final _emailKey = GlobalKey();
   late final List<TextEditingController> _nameCtrls;
   late final List<TextEditingController> _ageCtrls;
+  late final List<FocusNode> _nameFocusNodes;
+  late final List<FocusNode> _ageFocusNodes;
+  late final List<GlobalKey> _nameKeys;
+  late final List<GlobalKey> _ageKeys;
   late final List<String> _genders;
+  final List<Timer> _scrollTimers = [];
   List<Map<String, dynamic>> _savedPassengers = [];
 
   @override
@@ -42,11 +52,45 @@ class _PassengerDetailsScreenState extends ConsumerState<PassengerDetailsScreen>
       (i) => TextEditingController(text: i == 0 ? (user?.fullName ?? '') : ''),
     );
     _ageCtrls = List.generate(seats.length, (_) => TextEditingController());
+    _nameFocusNodes = List.generate(seats.length, (_) => FocusNode());
+    _ageFocusNodes = List.generate(seats.length, (_) => FocusNode());
+    _nameKeys = List.generate(seats.length, (_) => GlobalKey());
+    _ageKeys = List.generate(seats.length, (_) => GlobalKey());
     _genders = List.generate(
       seats.length,
       (i) => seats[i].genderRestriction == 'FEMALE_ONLY' ? 'FEMALE' : 'MALE',
     );
+    _bindFocusScroll(_phoneFocus, _phoneKey);
+    _bindFocusScroll(_emailFocus, _emailKey);
+    for (var i = 0; i < seats.length; i++) {
+      _bindFocusScroll(_nameFocusNodes[i], _nameKeys[i]);
+      _bindFocusScroll(_ageFocusNodes[i], _ageKeys[i]);
+    }
     _loadSaved();
+  }
+
+  void _bindFocusScroll(FocusNode node, GlobalKey key) {
+    node.addListener(() {
+      if (!node.hasFocus) return;
+      for (final t in _scrollTimers) {
+        t.cancel();
+      }
+      _scrollTimers.clear();
+      for (final delayMs in const [80, 260, 420]) {
+        _scrollTimers.add(
+          Timer(Duration(milliseconds: delayMs), () {
+            final ctx = key.currentContext;
+            if (!mounted || !node.hasFocus || ctx == null || !ctx.mounted) return;
+            Scrollable.ensureVisible(
+              ctx,
+              alignment: 0.22,
+              duration: const Duration(milliseconds: 220),
+              curve: Curves.easeOutCubic,
+            );
+          }),
+        );
+      }
+    });
   }
 
   Future<void> _loadSaved() async {
@@ -64,6 +108,11 @@ class _PassengerDetailsScreenState extends ConsumerState<PassengerDetailsScreen>
 
   @override
   void dispose() {
+    for (final t in _scrollTimers) {
+      t.cancel();
+    }
+    _phoneFocus.dispose();
+    _emailFocus.dispose();
     _phoneCtrl.dispose();
     _emailCtrl.dispose();
     for (final c in _nameCtrls) {
@@ -71,6 +120,12 @@ class _PassengerDetailsScreenState extends ConsumerState<PassengerDetailsScreen>
     }
     for (final c in _ageCtrls) {
       c.dispose();
+    }
+    for (final n in _nameFocusNodes) {
+      n.dispose();
+    }
+    for (final n in _ageFocusNodes) {
+      n.dispose();
     }
     super.dispose();
   }
@@ -138,6 +193,10 @@ class _PassengerDetailsScreenState extends ConsumerState<PassengerDetailsScreen>
                     child: PassengerContactCard(
                       phoneController: _phoneCtrl,
                       emailController: _emailCtrl,
+                      phoneFocusNode: _phoneFocus,
+                      phoneFieldKey: _phoneKey,
+                      emailFocusNode: _emailFocus,
+                      emailFieldKey: _emailKey,
                     ),
                   ),
                   const SizedBox(height: 18),
@@ -161,6 +220,10 @@ class _PassengerDetailsScreenState extends ConsumerState<PassengerDetailsScreen>
                         seat: seats[index],
                         nameController: _nameCtrls[index],
                         ageController: _ageCtrls[index],
+                        nameFocusNode: _nameFocusNodes[index],
+                        nameFieldKey: _nameKeys[index],
+                        ageFocusNode: _ageFocusNodes[index],
+                        ageFieldKey: _ageKeys[index],
                         selectedGender: _genders[index],
                         onGenderChanged: (g) => setState(() => _genders[index] = g),
                         savedPassengers: _savedPassengers,
@@ -168,7 +231,7 @@ class _PassengerDetailsScreenState extends ConsumerState<PassengerDetailsScreen>
                       ),
                     );
                   }),
-                  const KeyboardInsetSpacer(closedHeight: 108, openExtra: 24),
+                  const KeyboardInsetSpacer(closedHeight: 108, openExtra: 32),
                 ],
               ),
             ),

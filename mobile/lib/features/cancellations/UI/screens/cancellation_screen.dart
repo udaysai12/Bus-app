@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import '../../../../core/di/injection_container.dart';
@@ -32,6 +33,10 @@ class _CancellationScreenState extends State<CancellationScreen> {
   ];
 
   final _reasonCtrl = TextEditingController(text: _quickReasons.first);
+  final _reasonFocus = FocusNode();
+  final _reasonFieldKey = GlobalKey();
+  final _scrollCtrl = ScrollController();
+  final List<Timer> _scrollTimers = [];
   final Set<String> _selectedSeatIds = {};
   bool _submitting = false;
 
@@ -51,10 +56,39 @@ class _CancellationScreenState extends State<CancellationScreen> {
     for (final s in _activeSeats) {
       _selectedSeatIds.add(s['seatId'].toString());
     }
+    _reasonFocus.addListener(_onReasonFocusChanged);
+  }
+
+  void _onReasonFocusChanged() {
+    for (final t in _scrollTimers) {
+      t.cancel();
+    }
+    _scrollTimers.clear();
+    if (!_reasonFocus.hasFocus) return;
+    for (final delayMs in const [80, 260, 420]) {
+      _scrollTimers.add(
+        Timer(Duration(milliseconds: delayMs), () {
+          final ctx = _reasonFieldKey.currentContext;
+          if (!mounted || !_reasonFocus.hasFocus || ctx == null || !ctx.mounted) return;
+          Scrollable.ensureVisible(
+            ctx,
+            alignment: 0.22,
+            duration: const Duration(milliseconds: 220),
+            curve: Curves.easeOutCubic,
+          );
+        }),
+      );
+    }
   }
 
   @override
   void dispose() {
+    for (final t in _scrollTimers) {
+      t.cancel();
+    }
+    _reasonFocus.removeListener(_onReasonFocusChanged);
+    _reasonFocus.dispose();
+    _scrollCtrl.dispose();
     _reasonCtrl.dispose();
     super.dispose();
   }
@@ -161,6 +195,7 @@ class _CancellationScreenState extends State<CancellationScreen> {
             : Stack(
                 children: [
                   ListView(
+                    controller: _scrollCtrl,
                     keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
                     padding: EdgeInsets.fromLTRB(context.rw(16), 14, context.rw(16), 0),
                     children: [
@@ -244,6 +279,8 @@ class _CancellationScreenState extends State<CancellationScreen> {
                         index: 2,
                         child: CancellationReasonCard(
                           controller: _reasonCtrl,
+                          focusNode: _reasonFocus,
+                          fieldKey: _reasonFieldKey,
                           quickReasons: _quickReasons,
                           selectedReason: _reasonCtrl.text.trim(),
                           onReasonPick: (reason) {
@@ -251,7 +288,7 @@ class _CancellationScreenState extends State<CancellationScreen> {
                           },
                         ),
                       ),
-                      const KeyboardInsetSpacer(closedHeight: 112, openExtra: 24),
+                      const KeyboardInsetSpacer(closedHeight: 112, openExtra: 32),
                     ],
                   ),
                   Align(

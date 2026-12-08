@@ -4,6 +4,7 @@ import {
   ReservationStatus,
 } from '@prisma/client';
 import { prisma } from '../../config/prisma';
+import { redisCache } from '../../config/redis';
 import {
   BadRequestError,
   ConflictError,
@@ -87,7 +88,7 @@ export async function createBooking(
 
   const totalAmount = Math.max(0, Math.round((baseFare + taxAmount + convenienceFee - discountAmount) * 100) / 100);
 
-  return prisma.$transaction(async (tx) => {
+  const createdBooking = await prisma.$transaction(async (tx) => {
     await tx.$queryRaw`SELECT id FROM bus_schedules WHERE id = ${schedule.id} FOR UPDATE`;
 
     const conflicts = await tx.bookingSeat.findMany({
@@ -176,6 +177,12 @@ export async function createBooking(
       },
     });
   });
+
+  await redisCache.delByPrefix('search:buses:');
+  if (couponId) {
+    await redisCache.del('coupons:active');
+  }
+  return createdBooking;
 }
 
 export async function listUserBookings(userId: string, tab?: string) {
@@ -260,6 +267,7 @@ export async function getOrGenerateTicket(bookingId: string, userId: string) {
     destinationCity: booking.schedule.route.destinationCity.name,
     departureTime: booking.schedule.departureTime,
     arrivalTime: booking.schedule.arrivalTime,
+    bookedAt: booking.createdAt,
     boardingPoint: `${booking.boardingPoint.name} (${booking.boardingPoint.address})`,
     droppingPoint: `${booking.droppingPoint.name} (${booking.droppingPoint.address})`,
     contactPhone: booking.contactPhone,

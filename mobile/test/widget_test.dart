@@ -421,6 +421,7 @@ void main() {
     final bytes = await TicketDocumentService.buildTicketPdf(const {
       'pnr': 'LSD1234567',
       'bookingRef': 'BK-9001',
+      'createdAt': '2026-12-08T12:30:00.000Z',
       'status': 'CONFIRMED',
       'baseFare': 1000,
       'taxAmount': 50,

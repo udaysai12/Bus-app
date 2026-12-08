@@ -3,6 +3,7 @@ import { Prisma } from '@prisma/client';
 import type { NextFunction, Request, Response } from 'express';
 import { createApp } from '../src/app';
 import { buildDatabaseUrl, isDatabaseConnectivityError } from '../src/config/prisma';
+import { createRedisRateLimitStore, pingRedis, redisCache } from '../src/config/redis';
 import { errorHandler } from '../src/middlewares/errorHandler';
 import { calculateCancellationCharges } from '../src/modules/cancellations/cancellations.service';
 import {
@@ -140,5 +141,21 @@ describe('Backend Unit & App Foundation Tests', () => {
       code: 'DATABASE_UNAVAILABLE',
       message: 'Database service is temporarily unavailable. Please try again shortly.',
     });
+  });
+
+  it('fails open on Redis helpers & rate-limit store fallback in test mode', async () => {
+    expect(await pingRedis()).toBe('disabled');
+    expect(await redisCache.getJson('missing:key')).toBeNull();
+    await expect(redisCache.setJson('k', { a: 1 }, 60)).resolves.toBeUndefined();
+
+    const store = createRedisRateLimitStore('test:rl:');
+    store.init?.({ windowMs: 60_000 } as never);
+    const first = await store.increment('127.0.0.1');
+    const second = await store.increment('127.0.0.1');
+    expect(first.totalHits).toBe(1);
+    expect(second.totalHits).toBe(2);
+    await store.resetKey('127.0.0.1');
+    const afterReset = await store.increment('127.0.0.1');
+    expect(afterReset.totalHits).toBe(1);
   });
 });

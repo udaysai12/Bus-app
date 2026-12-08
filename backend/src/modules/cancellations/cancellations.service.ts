@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { BookingSeatStatus, BookingStatus, RefundStatus } from '@prisma/client';
 import { prisma } from '../../config/prisma';
+import { redisCache } from '../../config/redis';
 import {
   BadRequestError,
   ForbiddenError,
@@ -146,6 +147,7 @@ export async function cancelBooking(
     bookingId,
     refundAmount,
   });
+  await redisCache.delByPrefix('search:buses:');
 
   return result;
 }

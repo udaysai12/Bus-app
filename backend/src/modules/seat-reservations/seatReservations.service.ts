@@ -1,6 +1,7 @@
 import { BookingSeatStatus, ReservationStatus } from '@prisma/client';
 import { v4 as uuidv4 } from 'uuid';
 import { prisma } from '../../config/prisma';
+import { redisCache } from '../../config/redis';
 import { env } from '../../config/env';
 import {
   BadRequestError,
@@ -254,6 +255,7 @@ export async function reserveSeats(
     emitSeatEvent('seat:locked', scheduleId, uniqueSeatIds, {
       expiresAt: result.expiresAt,
     });
+    await redisCache.delByPrefix('search:buses:');
   }
 
   return {
@@ -304,6 +306,7 @@ export async function releaseReservation(reservationId: string, userId: string) 
       data: { status: ReservationStatus.RELEASED },
     });
     emitSeatEvent('seat:released', rows[0].scheduleId, releasedSeatIds, { reason: 'USER_RELEASED' });
+    await redisCache.delByPrefix('search:buses:');
   }
 
   return { released: true, seatIds: releasedSeatIds };

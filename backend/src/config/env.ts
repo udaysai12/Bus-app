@@ -9,6 +9,7 @@ const envSchema = z.object({
   API_PREFIX: z.string().default('/api/v1'),
   CORS_ORIGIN: z.string().default('*'),
   DATABASE_URL: z.string().min(1),
+  REDIS_URL: z.string().optional().default(''),
   JWT_ACCESS_SECRET: z.string().min(16),
   JWT_REFRESH_SECRET: z.string().min(16),
   JWT_ACCESS_EXPIRES_IN: z.string().default('15m'),
@@ -26,16 +27,11 @@ const envSchema = z.object({
   RAZORPAY_KEY_ID: z.string().optional().default(''),
   RAZORPAY_KEY_SECRET: z.string().optional().default(''),
   RAZORPAY_WEBHOOK_SECRET: z.string().optional().default(''),
-  R2_ENABLED: z
-    .string()
-    .transform((v) => v === 'true')
-    .default('false'),
-  R2_ACCOUNT_ID: z.string().optional().default(''),
-  R2_ENDPOINT: z.string().optional().default(''),
-  R2_ACCESS_KEY_ID: z.string().optional().default(''),
-  R2_SECRET_ACCESS_KEY: z.string().optional().default(''),
-  R2_BUCKET_NAME: z.string().default('lsd-travels-assets'),
-  R2_PUBLIC_CDN_URL: z.string().default('http://localhost:4000/uploads'),
+  CLOUDINARY_URL: z.string().optional().default(''),
+  CLOUDINARY_CLOUD_NAME: z.string().optional().default(''),
+  CLOUDINARY_API_KEY: z.string().optional().default(''),
+  CLOUDINARY_API_SECRET: z.string().optional().default(''),
+  CLOUDINARY_FOLDER: z.string().default('lsd-travels'),
   FCM_ENABLED: z
     .string()
     .transform((v) => v === 'true')

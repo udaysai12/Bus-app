@@ -7,6 +7,7 @@ import {
   ReservationStatus,
 } from '@prisma/client';
 import { prisma } from '../../config/prisma';
+import { redisCache } from '../../config/redis';
 import { env } from '../../config/env';
 import {
   BadRequestError,
@@ -160,6 +161,7 @@ export async function verifyPayment(
         payment.booking.seats.map((s) => s.seatId),
         { reason: 'PAYMENT_FAILED' }
       );
+      await redisCache.delByPrefix('search:buses:');
     }
 
     return { payment: updated, bookingStatus: BookingStatus.FAILED };

@@ -13,6 +13,9 @@ abstract final class TicketDocumentService {
 
     final pnr = booking['pnr']?.toString() ?? 'LSD';
     final bookingRef = booking['bookingRef']?.toString() ?? '-';
+    final bookedAt = DateTime.tryParse(booking['createdAt']?.toString() ?? '') ?? DateTime.now();
+    final bookedOn =
+        '${TicketPdfTheme.dateStr(bookedAt)}, ${TicketPdfTheme.timeStr(bookedAt)}';
     final status = booking['status']?.toString() ?? 'CONFIRMED';
 
     final schedule = booking['schedule'] as Map<String, dynamic>? ?? const {};
@@ -48,6 +51,7 @@ abstract final class TicketDocumentService {
             buildTicketHeaderBanner(
               pnr: pnr,
               bookingRef: bookingRef,
+              bookedOn: bookedOn,
               status: status,
               statusColor: statusColor,
             ),

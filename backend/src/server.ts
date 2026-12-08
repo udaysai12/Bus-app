@@ -2,6 +2,7 @@ import http from 'http';
 import { createApp } from './app';
 import { env } from './config/env';
 import { disconnectPrisma } from './config/prisma';
+import { disconnectRedis, initRedis } from './config/redis';
 import { initSocket } from './realtime/socket';
 import {
   startReservationExpiryWorker,
@@ -12,6 +13,7 @@ const app = createApp();
 const server = http.createServer(app);
 
 initSocket(server);
+initRedis();
 startReservationExpiryWorker();
 
 server.listen(env.PORT, () => {
@@ -23,7 +25,7 @@ async function shutdown(signal: string) {
   console.log(`Received ${signal}, shutting down gracefully...`);
   stopReservationExpiryWorker();
   server.close(async () => {
-    await disconnectPrisma();
+    await Promise.all([disconnectPrisma(), disconnectRedis()]);
     process.exit(0);
   });
 }

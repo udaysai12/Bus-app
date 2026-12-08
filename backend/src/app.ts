@@ -6,6 +6,8 @@ import morgan from 'morgan';
 import rateLimit from 'express-rate-limit';
 import swaggerUi from 'swagger-ui-express';
 import { env } from './config/env';
+import { storageService } from './config/r2';
+import { createRedisRateLimitStore, pingRedis } from './config/redis';
 import { swaggerSpec } from './config/swagger';
 import { errorHandler, notFoundHandler } from './middlewares/errorHandler';
 import authRoutes from './modules/auth/auth.routes';
@@ -45,6 +47,10 @@ export function createApp() {
     max: 500,
     standardHeaders: true,
     legacyHeaders: false,
+    passOnStoreError: true,
+    ...(env.REDIS_URL && env.NODE_ENV !== 'test'
+      ? { store: createRedisRateLimitStore('rl:api:') }
+      : {}),
     handler: (_req, res) => {
       res.status(429).json({
         success: false,
@@ -59,10 +65,12 @@ export function createApp() {
   app.use('/api/docs', swaggerUi.serve, swaggerUi.setup(swaggerSpec));
   app.get('/api/docs.json', (_req, res) => res.json(swaggerSpec));
 
-  app.get('/health', (_req, res) => {
+  app.get('/health', async (_req, res) => {
     res.json({
       success: true,
       service: 'lsd-travels-backend',
+      redis: await pingRedis(),
+      storage: storageService.provider,
       timestamp: new Date().toISOString(),
     });
   });

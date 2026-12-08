@@ -27,6 +27,7 @@ abstract final class TicketPdfTheme {
 pw.Widget buildTicketHeaderBanner({
   required String pnr,
   required String bookingRef,
+  required String bookedOn,
   required String status,
   required PdfColor statusColor,
 }) {
@@ -83,7 +84,7 @@ pw.Widget buildTicketHeaderBanner({
               ),
             ),
             pw.Text(
-              'Booking Reference: $bookingRef',
+              'Booking Ref: $bookingRef  |  Booked On: $bookedOn',
               style: const pw.TextStyle(
                 color: PdfColor.fromInt(0xFFD9DDE0),
                 fontSize: 10,

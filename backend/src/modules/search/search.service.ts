@@ -1,5 +1,6 @@
 import { BookingSeatStatus, ReservationStatus } from '@prisma/client';
 import { prisma } from '../../config/prisma';
+import { redisCache } from '../../config/redis';
 import { NotFoundError } from '../../utils/apiResponse';
 
 function matchesTimeSlot(date: Date, slot?: string): boolean {
@@ -13,6 +14,16 @@ function matchesTimeSlot(date: Date, slot?: string): boolean {
 }
 
 export async function searchBuses(query: Record<string, unknown>) {
+  const sortedEntries = Object.entries(query)
+    .filter(([, v]) => v !== undefined && v !== null && String(v).length > 0)
+    .sort(([a], [b]) => a.localeCompare(b));
+  const searchCacheKey = `search:buses:${sortedEntries.map(([k, v]) => `${k}=${v}`).join('&')}`;
+  const cachedSearch = await redisCache.getJson<{
+    items: unknown[];
+    meta: { page: number; limit: number; total: number; totalPages: number };
+  }>(searchCacheKey);
+  if (cachedSearch) return cachedSearch;
+
   const dateStr = query.date ? String(query.date) : undefined;
   let dayStart: Date | undefined;
   let dayEnd: Date | undefined;
@@ -203,13 +214,19 @@ export async function searchBuses(query: Record<string, unknown>) {
   const totalPages = Math.max(1, Math.ceil(total / limit));
   const items = enriched.slice((page - 1) * limit, page * limit);
 
-  return {
+  const result = {
     items,
     meta: { page, limit, total, totalPages },
   };
+  await redisCache.setJson(searchCacheKey, result, 45);
+  return result;
 }
 
 export async function getBusDetails(busId: string) {
+  const cacheKey = `bus:details:${busId}`;
+  const cached = await redisCache.getJson<Record<string, unknown>>(cacheKey);
+  if (cached) return cached;
+
   const bus = await prisma.bus.findFirst({
     where: { id: busId, deletedAt: null },
     include: {
@@ -225,10 +242,15 @@ export async function getBusDetails(busId: string) {
     },
   });
   if (!bus) throw new NotFoundError('Bus not found');
+  await redisCache.setJson(cacheKey, bus, 300);
   return bus;
 }
 
 export async function getScheduleDetails(scheduleId: string) {
+  const cacheKey = `schedule:details:${scheduleId}`;
+  const cached = await redisCache.getJson<Record<string, unknown>>(cacheKey);
+  if (cached) return cached;
+
   const schedule = await prisma.busSchedule.findUnique({
     where: { id: scheduleId },
     include: {
@@ -257,6 +279,7 @@ export async function getScheduleDetails(scheduleId: string) {
     },
   });
   if (!schedule) throw new NotFoundError('Bus schedule not found');
+  await redisCache.setJson(cacheKey, schedule, 180);
   return schedule;
 }
 

@@ -1,5 +1,6 @@
 import { Router, NextFunction, Request, Response } from 'express';
 import { prisma } from '../../config/prisma';
+import { redisCache } from '../../config/redis';
 import { requireAdmin, requireAuth } from '../../middlewares/auth';
 import { sendSuccess } from '../../utils/apiResponse';
 import { storageService } from '../../config/r2';
@@ -71,6 +72,7 @@ router.post('/buses', async (req: Request, res: Response, next: NextFunction) =>
     });
     const adminId = await adminService.resolveAdminId(req.user!.sub);
     if (adminId) await adminService.logAdminAction(adminId, 'CREATE_BUS', 'Bus', data.id);
+    await Promise.all([redisCache.delByPrefix('bus:'), redisCache.delByPrefix('search:')]);
     sendSuccess(res, data, 'Bus created', 201);
   } catch (err) {
     next(err);
@@ -83,6 +85,11 @@ router.patch('/buses/:busId', async (req: Request, res: Response, next: NextFunc
       where: { id: String(req.params.busId) },
       data: req.body,
     });
+    await Promise.all([
+      redisCache.del(`bus:details:${req.params.busId}`),
+      redisCache.delByPrefix('search:'),
+      redisCache.delByPrefix('schedule:'),
+    ]);
     sendSuccess(res, data, 'Bus updated');
   } catch (err) {
     next(err);
@@ -95,6 +102,11 @@ router.delete('/buses/:busId', async (req: Request, res: Response, next: NextFun
       where: { id: String(req.params.busId) },
       data: { isActive: false, deletedAt: new Date() },
     });
+    await Promise.all([
+      redisCache.del(`bus:details:${req.params.busId}`),
+      redisCache.delByPrefix('search:'),
+      redisCache.delByPrefix('schedule:'),
+    ]);
     sendSuccess(res, data, 'Bus deactivated');
   } catch (err) {
     next(err);
@@ -129,6 +141,7 @@ router.post('/routes', async (req: Request, res: Response, next: NextFunction) =
       },
       include: { originCity: true, destinationCity: true, boardingPoints: true, droppingPoints: true },
     });
+    await Promise.all([redisCache.delByPrefix('locations:'), redisCache.delByPrefix('search:')]);
     sendSuccess(res, data, 'Route created', 201);
   } catch (err) {
     next(err);
@@ -159,6 +172,7 @@ router.post('/schedules', async (req: Request, res: Response, next: NextFunction
         arrivalTime: new Date(req.body.arrivalTime),
       },
     });
+    await redisCache.delByPrefix('search:');
     sendSuccess(res, data, 'Schedule created', 201);
   } catch (err) {
     next(err);
@@ -239,6 +253,7 @@ router.post('/coupons', async (req: Request, res: Response, next: NextFunction) 
         validUntil: new Date(req.body.validUntil),
       },
     });
+    await redisCache.del('coupons:active');
     sendSuccess(res, data, 'Coupon created', 201);
   } catch (err) {
     next(err);

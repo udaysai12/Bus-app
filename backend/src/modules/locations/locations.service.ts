@@ -1,7 +1,12 @@
 import { prisma } from '../../config/prisma';
+import { redisCache } from '../../config/redis';
 
 export async function searchLocations(query: string) {
   const q = query.trim();
+  const cacheKey = `locations:search:${q.toLowerCase() || 'all'}`;
+  const cached = await redisCache.getJson<Awaited<ReturnType<typeof prisma.city.findMany>>>(cacheKey);
+  if (cached) return cached;
+
   const cities = await prisma.city.findMany({
     where: q
       ? {
@@ -22,10 +27,18 @@ export async function searchLocations(query: string) {
     take: 20,
   });
 
+  await redisCache.setJson(cacheKey, cities, 300);
   return cities;
 }
 
 export async function getPopularLocations() {
+  const cacheKey = 'locations:popular';
+  const cached = await redisCache.getJson<{
+    cities: unknown[];
+    popularRoutes: unknown[];
+  }>(cacheKey);
+  if (cached) return cached;
+
   const cities = await prisma.city.findMany({
     where: { isPopular: true },
     include: { stations: true },
@@ -41,18 +54,26 @@ export async function getPopularLocations() {
     take: 8,
   });
 
-  return { cities, popularRoutes };
+  const result = { cities, popularRoutes };
+  await redisCache.setJson(cacheKey, result, 600);
+  return result;
 }
 
 export async function getRecentLocations(userId?: string) {
   if (!userId) {
     return [];
   }
+  const cacheKey = `locations:recent:${userId}`;
+  const cached = await redisCache.getJson<unknown[]>(cacheKey);
+  if (cached) return cached;
+
   const profile = await prisma.userProfile.findUnique({
     where: { userId },
     select: { recentSearches: true },
   });
-  return Array.isArray(profile?.recentSearches) ? profile.recentSearches : [];
+  const list = Array.isArray(profile?.recentSearches) ? profile.recentSearches : [];
+  await redisCache.setJson(cacheKey, list, 120);
+  return list;
 }
 
 export async function recordRecentSearch(
@@ -84,5 +105,6 @@ export async function recordRecentSearch(
     where: { userId },
     data: { recentSearches: updated as never },
   });
+  await redisCache.setJson(`locations:recent:${userId}`, updated, 120);
   return updated;
 }

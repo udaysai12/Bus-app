@@ -1,5 +1,6 @@
 import { ReservationStatus } from '@prisma/client';
 import { prisma, getDatabaseErrorCode, isDatabaseConnectivityError } from '../config/prisma';
+import { redisCache } from '../config/redis';
 import { env } from '../config/env';
 import { emitSeatEvent } from '../realtime/socket';
 
@@ -47,6 +48,7 @@ export async function releaseExpiredReservations(): Promise<number> {
   for (const [scheduleId, seatIds] of bySchedule.entries()) {
     emitSeatEvent('seat:released', scheduleId, seatIds, { reason: 'EXPIRED' });
   }
+  await redisCache.delByPrefix('search:buses:');
 
   return expired.length;
 }

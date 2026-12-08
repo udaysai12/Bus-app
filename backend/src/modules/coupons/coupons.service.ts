@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { DiscountType } from '@prisma/client';
 import { prisma } from '../../config/prisma';
+import { redisCache } from '../../config/redis';
 import { BadRequestError, NotFoundError } from '../../utils/apiResponse';
 
 export const validateCouponSchema = z.object({
@@ -9,8 +10,14 @@ export const validateCouponSchema = z.object({
 });
 
 export async function listActiveCoupons() {
+  const cacheKey = 'coupons:active';
+  const cached = await redisCache.getJson<Awaited<ReturnType<typeof prisma.coupon.findMany>>>(
+    cacheKey
+  );
+  if (cached) return cached;
+
   const now = new Date();
-  return prisma.coupon.findMany({
+  const coupons = await prisma.coupon.findMany({
     where: {
       isActive: true,
       validFrom: { lte: now },
@@ -18,6 +25,8 @@ export async function listActiveCoupons() {
     },
     orderBy: { validUntil: 'asc' },
   });
+  await redisCache.setJson(cacheKey, coupons, 300);
+  return coupons;
 }
 
 export async function validateCouponForUser(code: string, baseFare: number, userId: string) {

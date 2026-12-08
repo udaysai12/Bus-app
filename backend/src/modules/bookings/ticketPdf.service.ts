@@ -12,6 +12,7 @@ export interface TicketPdfPayload {
   destinationCity: string;
   departureTime: Date;
   arrivalTime: Date;
+  bookedAt?: Date;
   boardingPoint: string;
   droppingPoint: string;
   contactPhone: string;
@@ -48,6 +49,7 @@ export async function generateAndUploadTicketPdf(payload: TicketPdfPayload): Pro
 
     doc.fontSize(10).fillColor('#24272B');
     doc.text(`Status: ${payload.status}`);
+    doc.text(`Booked On: ${(payload.bookedAt ?? new Date()).toLocaleString('en-IN')}`);
     doc.text(`Departure: ${payload.departureTime.toLocaleString('en-IN')}`);
     doc.text(`Arrival: ${payload.arrivalTime.toLocaleString('en-IN')}`);
     doc.text(`Boarding Point: ${payload.boardingPoint}`);

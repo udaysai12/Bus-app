@@ -272,26 +272,35 @@ class _BookingSummaryScreenState extends ConsumerState<BookingSummaryScreen> {
                       child: Row(
                         children: [
                           Expanded(
+                            flex: 2,
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               mainAxisSize: MainAxisSize.min,
                               children: [
                                 Text(
                                   'Total Payable',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
                                   style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant),
                                 ),
-                                Text(
-                                  AppFormatters.currencyExact(breakdown.totalAmount),
-                                  style: const TextStyle(
-                                    fontSize: 20,
-                                    fontWeight: FontWeight.w800,
-                                    color: AppColors.accentRed,
+                                FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  alignment: Alignment.centerLeft,
+                                  child: Text(
+                                    AppFormatters.currencyExact(breakdown.totalAmount),
+                                    style: const TextStyle(
+                                      fontSize: 20,
+                                      fontWeight: FontWeight.w800,
+                                      color: AppColors.accentRed,
+                                    ),
                                   ),
                                 ),
                               ],
                             ),
                           ),
+                          const SizedBox(width: 10),
                           Expanded(
+                            flex: 3,
                             child: AppButton(
                               label: 'Proceed to Pay',
                               isLoading: checkout.isSubmitting || _renewingLock,

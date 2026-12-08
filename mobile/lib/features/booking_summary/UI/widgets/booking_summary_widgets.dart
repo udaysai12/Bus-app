@@ -34,23 +34,28 @@ class SummaryJourneyCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
-                decoration: BoxDecoration(
-                  color: AppColors.accentRed.withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: Text(
-                  '${schedule.departureTime.formattedDayDate} • ${schedule.departureTime.formattedTime}',
-                  style: const TextStyle(
-                    color: AppColors.accentRed,
-                    fontSize: 11.5,
-                    fontWeight: FontWeight.w700,
+              Flexible(
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: AppColors.accentRed.withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Text(
+                    '${schedule.departureTime.formattedDayDate} • ${schedule.departureTime.formattedTime}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      color: AppColors.accentRed,
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
                 ),
               ),
-              const Spacer(),
+              const SizedBox(width: 8),
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
                 decoration: BoxDecoration(
@@ -243,7 +248,14 @@ class SummaryCouponSection extends StatelessWidget {
                 children: [
                   const Icon(Icons.local_offer_outlined, size: 18, color: AppColors.accentRed),
                   const SizedBox(width: 8),
-                  Text('Apply Offer / Coupon', style: Theme.of(context).textTheme.titleMedium),
+                  Expanded(
+                    child: Text(
+                      'Apply Offer / Coupon',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: Theme.of(context).textTheme.titleMedium,
+                    ),
+                  ),
                 ],
               ),
               const SizedBox(height: 12),

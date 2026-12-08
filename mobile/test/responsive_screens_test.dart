@@ -7,10 +7,12 @@ import 'package:lsd_travels/features/authentication/UI/screens/forgot_password_s
 import 'package:lsd_travels/features/authentication/UI/screens/login_screen.dart';
 import 'package:lsd_travels/features/authentication/UI/screens/otp_screen.dart';
 import 'package:lsd_travels/features/authentication/UI/screens/register_screen.dart';
+import 'package:lsd_travels/features/boarding_points/UI/screens/boarding_points_screen.dart';
 import 'package:lsd_travels/features/booking_confirmation/UI/screens/booking_confirmation_screen.dart';
 import 'package:lsd_travels/features/booking_summary/UI/screens/booking_summary_screen.dart';
 import 'package:lsd_travels/features/cancellations/UI/screens/cancellation_screen.dart';
 import 'package:lsd_travels/features/home/UI/screens/home_screen.dart';
+import 'package:lsd_travels/features/locations/UI/screens/location_picker_screen.dart';
 import 'package:lsd_travels/features/my_bookings/UI/screens/booking_detail_screen.dart';
 import 'package:lsd_travels/features/my_bookings/UI/screens/my_bookings_screen.dart';
 import 'package:lsd_travels/features/notifications/UI/screens/notifications_screen.dart';
@@ -20,8 +22,11 @@ import 'package:lsd_travels/features/onboarding/UI/screens/splash_screen.dart';
 import 'package:lsd_travels/features/passenger_details/UI/screens/passenger_details_screen.dart';
 import 'package:lsd_travels/features/payments/UI/screens/payment_screen.dart';
 import 'package:lsd_travels/features/profile/UI/screens/profile_screen.dart';
+import 'package:lsd_travels/features/profile/UI/screens/saved_passengers_screen.dart';
 import 'package:lsd_travels/features/search/UI/screens/bus_details_screen.dart';
+import 'package:lsd_travels/features/search/UI/screens/search_results_screen.dart';
 import 'package:lsd_travels/features/search/models/bus_schedule_model.dart';
+import 'package:lsd_travels/features/seat_selection/UI/screens/seat_selection_screen.dart';
 import 'package:lsd_travels/features/support/UI/screens/legal_screen.dart';
 import 'package:lsd_travels/features/support/UI/screens/support_screen.dart';
 
@@ -106,6 +111,11 @@ void main() {
     'ForgotPasswordScreen': () => const ForgotPasswordScreen(),
     'OtpScreen': () => const OtpScreen(target: '+919876543211', purpose: 'LOGIN', devOtp: '123456'),
     'HomeScreen': () => const HomeScreen(autoLoad: false),
+    'LocationPickerScreen': () => const LocationPickerScreen(isOrigin: true),
+    'SearchResultsScreen': () => const SearchResultsScreen(),
+    'BusDetailsScreen': () => BusDetailsScreen(schedule: sampleSchedule),
+    'SeatSelectionScreen': () => SeatSelectionScreen(schedule: sampleSchedule),
+    'BoardingPointsScreen': () => BoardingPointsScreen(schedule: sampleSchedule),
     'OffersScreen': () => const OffersScreen(),
     'MyBookingsScreen': () => const MyBookingsScreen(),
     'BookingDetailScreen': () => BookingDetailScreen(booking: sampleBooking),
@@ -114,9 +124,9 @@ void main() {
     'BookingSummaryScreen': () => const BookingSummaryScreen(),
     'PassengerDetailsScreen': () => const PassengerDetailsScreen(),
     'PaymentScreen': () => const PaymentScreen(),
-    'BusDetailsScreen': () => BusDetailsScreen(schedule: sampleSchedule),
     'NotificationsScreen': () => const NotificationsScreen(),
     'ProfileScreen': () => const ProfileScreen(),
+    'SavedPassengersScreen': () => const SavedPassengersScreen(),
     'SupportScreen': () => const SupportScreen(),
     'LegalScreen': () => const LegalScreen(),
   };

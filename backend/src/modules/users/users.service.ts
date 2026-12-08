@@ -1,5 +1,6 @@
 import bcrypt from 'bcryptjs';
 import { prisma } from '../../config/prisma';
+import { storageService } from '../../config/r2';
 import { BadRequestError, ConflictError, NotFoundError } from '../../utils/apiResponse';
 import { sanitizeUser } from '../auth/auth.service';
 
@@ -92,6 +93,50 @@ export async function updateMyProfile(userId: string, payload: Record<string, un
             },
           }
         : {}),
+    },
+    include: { profile: true, notificationPref: true },
+  });
+
+  return sanitizeUser(updated);
+}
+
+export async function uploadMyAvatar(
+  userId: string,
+  imageBase64: string,
+  mimeType: 'image/jpeg' | 'image/png' | 'image/webp'
+) {
+  const user = await prisma.user.findFirst({
+    where: { id: userId, deletedAt: null },
+    include: { profile: true },
+  });
+  if (!user) throw new NotFoundError('User not found');
+
+  const stripped = imageBase64.replace(/^data:image\/[a-zA-Z+]+;base64,/, '');
+  const buffer = Buffer.from(stripped, 'base64');
+  if (buffer.length === 0) {
+    throw new BadRequestError('Invalid image payload');
+  }
+  if (buffer.length > 5 * 1024 * 1024) {
+    throw new BadRequestError('Profile image must be 5 MB or smaller');
+  }
+
+  const ext = mimeType === 'image/png' ? 'png' : mimeType === 'image/webp' ? 'webp' : 'jpg';
+  const uploaded = await storageService.uploadBuffer(`avatars/${userId}.${ext}`, buffer, mimeType);
+
+  const updated = await prisma.user.update({
+    where: { id: userId },
+    data: {
+      profile: {
+        upsert: {
+          create: {
+            fullName: user.profile?.fullName ?? 'Traveler',
+            avatarUrl: uploaded.url,
+          },
+          update: {
+            avatarUrl: uploaded.url,
+          },
+        },
+      },
     },
     include: { profile: true, notificationPref: true },
   });

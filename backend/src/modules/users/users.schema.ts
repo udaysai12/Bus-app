@@ -24,3 +24,8 @@ export const updateMeSchema = z.object({
     })
     .optional(),
 });
+
+export const uploadAvatarSchema = z.object({
+  imageBase64: z.string().trim().min(32),
+  mimeType: z.enum(['image/jpeg', 'image/png', 'image/webp']).default('image/jpeg'),
+});

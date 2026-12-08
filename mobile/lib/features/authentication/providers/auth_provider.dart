@@ -1,3 +1,4 @@
+import 'dart:typed_data';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/di/injection_container.dart';
 import '../models/user_model.dart';
@@ -87,6 +88,17 @@ class AuthNotifier extends Notifier<AuthState> {
     state = state.copyWith(status: AuthStatus.loading);
     try {
       final user = await _repo.updateProfile(payload);
+      state = AuthState(status: AuthStatus.authenticated, user: user);
+      return true;
+    } catch (e) {
+      state = state.copyWith(status: AuthStatus.authenticated, errorMessage: e.toString());
+      return false;
+    }
+  }
+
+  Future<bool> uploadAvatar(Uint8List bytes, {String mimeType = 'image/jpeg'}) async {
+    try {
+      final user = await _repo.uploadAvatar(bytes, mimeType: mimeType);
       state = AuthState(status: AuthStatus.authenticated, user: user);
       return true;
     } catch (e) {

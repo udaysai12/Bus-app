@@ -20,6 +20,19 @@ export async function updateMe(req: Request, res: Response, next: NextFunction):
   }
 }
 
+export async function uploadAvatar(req: Request, res: Response, next: NextFunction): Promise<void> {
+  try {
+    const user = await usersService.uploadMyAvatar(
+      req.user!.sub,
+      String(req.body.imageBase64),
+      req.body.mimeType
+    );
+    sendSuccess(res, user, 'Profile photo updated');
+  } catch (err) {
+    next(err);
+  }
+}
+
 export async function deleteMe(req: Request, res: Response, next: NextFunction): Promise<void> {
   try {
     const result = await usersService.deleteMyAccount(req.user!.sub);

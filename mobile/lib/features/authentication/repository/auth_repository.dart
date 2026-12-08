@@ -1,3 +1,5 @@
+import 'dart:convert';
+import 'dart:typed_data';
 import '../../../core/network/api_endpoints.dart';
 import '../../../core/network/dio_client.dart';
 import '../../../core/network/socket_service.dart';
@@ -111,6 +113,18 @@ class AuthRepository {
 
   Future<UserModel> updateProfile(Map<String, dynamic> payload) async {
     final res = await _dio.patch(ApiEndpoints.me, data: payload);
+    await _dio.invalidateCache('user_me');
+    return UserModel.fromJson(res['data'] as Map<String, dynamic>);
+  }
+
+  Future<UserModel> uploadAvatar(Uint8List bytes, {String mimeType = 'image/jpeg'}) async {
+    final res = await _dio.post(
+      ApiEndpoints.uploadAvatar,
+      data: {
+        'imageBase64': base64Encode(bytes),
+        'mimeType': mimeType,
+      },
+    );
     await _dio.invalidateCache('user_me');
     return UserModel.fromJson(res['data'] as Map<String, dynamic>);
   }

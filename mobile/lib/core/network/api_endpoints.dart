@@ -9,6 +9,7 @@ abstract final class ApiEndpoints {
   static const String resetPassword = '/auth/reset-password';
 
   static const String me = '/users/me';
+  static const String uploadAvatar = '/users/me/avatar';
   static const String passengers = '/passengers';
   static String passengerById(String id) => '/passengers/$id';
 

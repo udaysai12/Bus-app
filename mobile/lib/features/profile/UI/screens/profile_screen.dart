@@ -1,3 +1,4 @@
+import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../app/routes/app_navigator.dart';
@@ -11,14 +12,45 @@ import '../../../../core/widgets/show_snack_bar.dart';
 import '../../../authentication/authentication.dart';
 import '../../providers/theme_provider.dart';
 import '../widgets/edit_profile_sheet.dart';
+import '../widgets/profile_photo_picker.dart';
 import '../widgets/profile_widgets.dart';
 
-class ProfileScreen extends ConsumerWidget {
+class ProfileScreen extends ConsumerStatefulWidget {
   const ProfileScreen({super.key});
 
-  Future<void> _editProfile(BuildContext context, WidgetRef ref, UserModel? user) async {
+  @override
+  ConsumerState<ProfileScreen> createState() => _ProfileScreenState();
+}
+
+class _ProfileScreenState extends ConsumerState<ProfileScreen> {
+  bool _uploadingPhoto = false;
+
+  Future<bool> _uploadPhotoBytes(Uint8List bytes, String mimeType) async {
+    if (mounted) setState(() => _uploadingPhoto = true);
+    final ok = await ref.read(authProvider.notifier).uploadAvatar(bytes, mimeType: mimeType);
+    if (mounted) setState(() => _uploadingPhoto = false);
+    if (!ok) {
+      final err = ref.read(authProvider).errorMessage;
+      ShowSnackBar.error((err != null && err.isNotEmpty) ? err : 'Failed to upload photo');
+    }
+    return ok;
+  }
+
+  Future<void> _changePhotoDirectly() async {
+    if (_uploadingPhoto) return;
+    final picked = await pickProfilePhotoWithSheet(context);
+    if (picked == null || !mounted) return;
+    final ok = await _uploadPhotoBytes(picked.bytes, picked.mimeType);
+    if (ok) ShowSnackBar.success('Profile photo updated');
+  }
+
+  Future<void> _editProfile(UserModel? user) async {
     if (user == null) return;
-    final payload = await showEditProfileSheet(context, user: user);
+    final payload = await showEditProfileSheet(
+      context,
+      user: user,
+      onUploadPhoto: _uploadPhotoBytes,
+    );
     if (payload == null || payload.isEmpty) return;
 
     final ok = await ref.read(authProvider.notifier).updateProfile(payload);
@@ -61,7 +93,7 @@ class ProfileScreen extends ConsumerWidget {
   }
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final auth = ref.watch(authProvider);
     final themeMode = ref.watch(themeModeProvider);
     final user = auth.user;
@@ -99,7 +131,9 @@ class ProfileScreen extends ConsumerWidget {
             index: 0,
             child: ProfileHeaderCard(
               user: user,
-              onEditName: () => _editProfile(context, ref, user),
+              onEditName: () => _editProfile(user),
+              onChangePhoto: _changePhotoDirectly,
+              isUploadingPhoto: _uploadingPhoto,
               onSignIn: () => AppNavigator.push(context, AppRoutes.login),
             ),
           ),
@@ -154,9 +188,9 @@ class ProfileScreen extends ConsumerWidget {
                       ProfileMenuTile(
                         icon: Icons.manage_accounts_outlined,
                         title: 'Edit Profile',
-                        subtitle: 'Name, phone, email, gender, DOB & photo',
+                        subtitle: 'Name, gender, DOB & profile photo',
                         iconTint: neutralTint,
-                        onTap: () => _editProfile(context, ref, user),
+                        onTap: () => _editProfile(user),
                       ),
                       ProfileMenuTile(
                         icon: Icons.people_outline_rounded,

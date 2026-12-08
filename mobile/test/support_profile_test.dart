@@ -4,6 +4,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:lsd_travels/core/di/injection_container.dart';
 import 'package:lsd_travels/core/theme/app_theme.dart';
 import 'package:lsd_travels/features/authentication/models/user_model.dart';
+import 'package:lsd_travels/features/authentication/providers/auth_provider.dart';
+import 'package:lsd_travels/features/profile/UI/screens/profile_screen.dart';
 import 'package:lsd_travels/features/profile/UI/widgets/edit_profile_sheet.dart';
 import 'package:lsd_travels/features/profile/UI/widgets/profile_widgets.dart';
 import 'package:lsd_travels/features/support/UI/screens/support_screen.dart';
@@ -80,18 +82,67 @@ void main() {
     expect(find.text('Uday Sai'), findsOneWidget);
     expect(find.text('Male'), findsOneWidget);
     expect(find.text('15 Jun 2000'), findsOneWidget);
+    expect(find.byIcon(Icons.camera_alt_rounded), findsOneWidget);
 
     await tester.tap(find.byIcon(Icons.edit_outlined));
     await tester.pumpAndSettle();
 
     expect(find.text('Edit Profile'), findsOneWidget);
     expect(find.text('Full Name *'), findsOneWidget);
-    expect(find.text('Email Address'), findsOneWidget);
-    expect(find.text('Mobile Number'), findsOneWidget);
+    expect(find.text('Email Address (Locked)'), findsOneWidget);
+    expect(find.text('Mobile Number (Locked)'), findsOneWidget);
+    expect(find.byIcon(Icons.lock_outline_rounded), findsNWidgets(2));
     expect(find.text('Male'), findsAtLeastNWidgets(1));
     expect(find.text('Female'), findsOneWidget);
     expect(find.text('Other'), findsOneWidget);
     expect(find.text('Save Profile'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('Authenticated ProfileScreen opens Edit Profile modal from both edit icon and menu tile',
+      (tester) async {
+    final user = UserModel(
+      id: 'u-auth-1',
+      fullName: 'Uday Sai',
+      email: 'uday@lsdtravels.com',
+      phone: '+919876543211',
+      isVerified: true,
+    );
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          authProvider.overrideWith(() => _StubAuthNotifier(user)),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.light(),
+          home: const ProfileScreen(),
+        ),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 350));
+
+    // Open via header edit icon
+    await tester.tap(find.byIcon(Icons.edit_outlined));
+    await tester.pumpAndSettle();
+    expect(find.text('Save Profile'), findsOneWidget);
+    await tester.tap(find.byIcon(Icons.close_rounded));
+    await tester.pumpAndSettle();
+
+    // Open via Edit Profile menu tile
+    await tester.scrollUntilVisible(find.text('Edit Profile'), 200);
+    await tester.tap(find.text('Edit Profile'));
+    await tester.pumpAndSettle();
+    expect(find.text('Save Profile'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+}
+
+class _StubAuthNotifier extends AuthNotifier {
+  _StubAuthNotifier(this._user);
+
+  final UserModel _user;
+
+  @override
+  AuthState build() => AuthState(status: AuthStatus.authenticated, user: _user);
 }

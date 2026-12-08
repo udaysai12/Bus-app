@@ -10,11 +10,15 @@ class ProfileHeaderCard extends StatelessWidget {
     required this.user,
     required this.onEditName,
     required this.onSignIn,
+    this.onChangePhoto,
+    this.isUploadingPhoto = false,
   });
 
   final UserModel? user;
   final VoidCallback onEditName;
   final VoidCallback onSignIn;
+  final VoidCallback? onChangePhoto;
+  final bool isUploadingPhoto;
 
   String _initials(String name) {
     final parts = name.trim().split(RegExp(r'\s+')).where((p) => p.isNotEmpty).toList();
@@ -109,46 +113,84 @@ class ProfileHeaderCard extends StatelessWidget {
                 Row(
                   crossAxisAlignment: CrossAxisAlignment.center,
                   children: [
-                    Container(
-                      width: 60,
-                      height: 60,
-                      padding: const EdgeInsets.all(2.5),
-                      decoration: const BoxDecoration(
-                        shape: BoxShape.circle,
-                        gradient: LinearGradient(
-                          colors: [AppColors.accentRed, Color(0xFFE55D69)],
-                        ),
-                      ),
-                      child: ClipOval(
-                        child: Container(
-                          color: const Color(0xFF191C20),
-                          alignment: Alignment.center,
-                          child: (user!.avatarUrl?.isNotEmpty ?? false)
-                              ? Image.network(
-                                  user!.avatarUrl!,
-                                  fit: BoxFit.cover,
-                                  width: 55,
-                                  height: 55,
-                                  errorBuilder: (_, __, ___) => Text(
-                                    _initials(user!.fullName),
-                                    style: const TextStyle(
-                                      color: Colors.white,
-                                      fontSize: 20,
-                                      fontWeight: FontWeight.w800,
-                                      letterSpacing: 0.5,
-                                    ),
-                                  ),
-                                )
-                              : Text(
-                                  _initials(user!.fullName),
-                                  style: const TextStyle(
-                                    color: Colors.white,
-                                    fontSize: 20,
-                                    fontWeight: FontWeight.w800,
-                                    letterSpacing: 0.5,
-                                  ),
+                    GestureDetector(
+                      onTap: isUploadingPhoto ? null : (onChangePhoto ?? onEditName),
+                      child: Stack(
+                        clipBehavior: Clip.none,
+                        children: [
+                          Container(
+                            width: 62,
+                            height: 62,
+                            padding: const EdgeInsets.all(2.5),
+                            decoration: const BoxDecoration(
+                              shape: BoxShape.circle,
+                              gradient: LinearGradient(
+                                colors: [AppColors.accentRed, Color(0xFFE55D69)],
+                              ),
+                            ),
+                            child: ClipOval(
+                              child: Container(
+                                color: const Color(0xFF191C20),
+                                alignment: Alignment.center,
+                                child: isUploadingPhoto
+                                    ? const SizedBox(
+                                        width: 22,
+                                        height: 22,
+                                        child: CircularProgressIndicator(
+                                          strokeWidth: 2.2,
+                                          color: Colors.white,
+                                        ),
+                                      )
+                                    : (user!.avatarUrl?.isNotEmpty ?? false)
+                                        ? Image.network(
+                                            user!.avatarUrl!,
+                                            fit: BoxFit.cover,
+                                            width: 57,
+                                            height: 57,
+                                            errorBuilder: (_, __, ___) => Text(
+                                              _initials(user!.fullName),
+                                              style: const TextStyle(
+                                                color: Colors.white,
+                                                fontSize: 20,
+                                                fontWeight: FontWeight.w800,
+                                                letterSpacing: 0.5,
+                                              ),
+                                            ),
+                                          )
+                                        : Text(
+                                            _initials(user!.fullName),
+                                            style: const TextStyle(
+                                              color: Colors.white,
+                                              fontSize: 20,
+                                              fontWeight: FontWeight.w800,
+                                              letterSpacing: 0.5,
+                                            ),
+                                          ),
+                              ),
+                            ),
+                          ),
+                          Positioned(
+                            right: -2,
+                            bottom: -2,
+                            child: Container(
+                              width: 24,
+                              height: 24,
+                              decoration: BoxDecoration(
+                                color: AppColors.accentRed,
+                                shape: BoxShape.circle,
+                                border: Border.all(
+                                  color: const Color(0xFF191C20),
+                                  width: 2,
                                 ),
-                        ),
+                              ),
+                              child: const Icon(
+                                Icons.camera_alt_rounded,
+                                size: 12.5,
+                                color: Colors.white,
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                     const SizedBox(width: 14),

@@ -1,3 +1,4 @@
+import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import '../../../../core/extensions/datetime_extension.dart';
 import '../../../../core/theme/app_colors.dart';
@@ -6,27 +7,34 @@ import '../../../../core/widgets/app_button.dart';
 import '../../../../core/widgets/motion_widgets.dart';
 import '../../../../core/widgets/show_snack_bar.dart';
 import '../../../authentication/models/user_model.dart';
+import 'profile_photo_picker.dart';
 
 Future<Map<String, dynamic>?> showEditProfileSheet(
   BuildContext context, {
   required UserModel user,
+  Future<bool> Function(Uint8List bytes, String mimeType)? onUploadPhoto,
 }) {
   return showModalBottomSheet<Map<String, dynamic>>(
     context: context,
+    useRootNavigator: true,
     isScrollControlled: true,
     useSafeArea: true,
     backgroundColor: Theme.of(context).colorScheme.surface,
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
     ),
-    builder: (_) => _EditProfileSheet(user: user),
+    builder: (_) => _EditProfileSheet(user: user, onUploadPhoto: onUploadPhoto),
   );
 }
 
 class _EditProfileSheet extends StatefulWidget {
-  const _EditProfileSheet({required this.user});
+  const _EditProfileSheet({
+    required this.user,
+    this.onUploadPhoto,
+  });
 
   final UserModel user;
+  final Future<bool> Function(Uint8List bytes, String mimeType)? onUploadPhoto;
 
   @override
   State<_EditProfileSheet> createState() => _EditProfileSheetState();
@@ -39,27 +47,26 @@ class _EditProfileSheetState extends State<_EditProfileSheet> {
     (value: 'OTHER', label: 'Other', icon: Icons.transgender_rounded),
   ];
 
-  static final RegExp _phoneRegex = RegExp(r'^\+?[1-9]\d{9,14}$');
-  static final RegExp _emailRegex = RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$');
-
   late final TextEditingController _nameCtrl;
   late final TextEditingController _emailCtrl;
   late final TextEditingController _phoneCtrl;
-  late final TextEditingController _avatarCtrl;
   String? _gender;
   DateTime? _dob;
-  bool _showAvatarField = false;
+  Uint8List? _previewBytes;
+  bool _uploadingPhoto = false;
 
   @override
   void initState() {
     super.initState();
     _nameCtrl = TextEditingController(text: widget.user.fullName);
-    _emailCtrl = TextEditingController(text: widget.user.email ?? '');
-    _phoneCtrl = TextEditingController(text: widget.user.phone ?? '');
-    _avatarCtrl = TextEditingController(text: widget.user.avatarUrl ?? '');
+    _emailCtrl = TextEditingController(
+      text: (widget.user.email?.isNotEmpty ?? false) ? widget.user.email! : 'Not linked',
+    );
+    _phoneCtrl = TextEditingController(
+      text: (widget.user.phone?.isNotEmpty ?? false) ? widget.user.phone! : 'Not linked',
+    );
     _gender = widget.user.gender;
     _dob = widget.user.dateOfBirth;
-    _showAvatarField = (widget.user.avatarUrl?.isNotEmpty ?? false);
   }
 
   @override
@@ -67,7 +74,6 @@ class _EditProfileSheetState extends State<_EditProfileSheet> {
     _nameCtrl.dispose();
     _emailCtrl.dispose();
     _phoneCtrl.dispose();
-    _avatarCtrl.dispose();
     super.dispose();
   }
 
@@ -78,11 +84,37 @@ class _EditProfileSheetState extends State<_EditProfileSheet> {
     return '${parts.first[0]}${parts.last[0]}'.toUpperCase();
   }
 
+  Future<void> _pickPhoto() async {
+    if (_uploadingPhoto) return;
+    final picked = await pickProfilePhotoWithSheet(context);
+    if (picked == null || !mounted) return;
+
+    setState(() {
+      _previewBytes = picked.bytes;
+      _uploadingPhoto = true;
+    });
+
+    if (widget.onUploadPhoto != null) {
+      final ok = await widget.onUploadPhoto!(picked.bytes, picked.mimeType);
+      if (mounted) {
+        setState(() => _uploadingPhoto = false);
+        if (ok) {
+          ShowSnackBar.success('Profile photo updated');
+        } else {
+          setState(() => _previewBytes = null);
+        }
+      }
+    } else if (mounted) {
+      setState(() => _uploadingPhoto = false);
+    }
+  }
+
   Future<void> _pickDob() async {
     final now = DateTime.now();
     final initial = _dob ?? DateTime(now.year - 24, now.month, now.day);
     final picked = await showDatePicker(
       context: context,
+      useRootNavigator: true,
       initialDate: initial.isAfter(now) ? now : initial,
       firstDate: DateTime(1930),
       lastDate: DateTime(now.year - 5, now.month, now.day),
@@ -94,38 +126,16 @@ class _EditProfileSheetState extends State<_EditProfileSheet> {
 
   void _save() {
     final name = _nameCtrl.text.trim();
-    final email = _emailCtrl.text.trim();
-    final phone = _phoneCtrl.text.trim().replaceAll(' ', '');
-    final avatar = _avatarCtrl.text.trim();
-
     if (name.length < 2) {
       ShowSnackBar.error('Full name must be at least 2 characters');
       return;
     }
-    if (email.isNotEmpty && !_emailRegex.hasMatch(email)) {
-      ShowSnackBar.error('Enter a valid email address');
-      return;
-    }
-    if (phone.isNotEmpty && !_phoneRegex.hasMatch(phone)) {
-      ShowSnackBar.error('Enter a valid phone number (e.g. +919876543210)');
-      return;
-    }
-    if (avatar.isNotEmpty) {
-      final parsed = Uri.tryParse(avatar);
-      if (parsed == null || !parsed.hasScheme || !parsed.hasAuthority) {
-        ShowSnackBar.error('Avatar URL must be a valid http/https link');
-        return;
-      }
-    }
 
     final payload = <String, dynamic>{
       'fullName': name,
-      if (email.isNotEmpty && email.toLowerCase() != (widget.user.email ?? '').toLowerCase())
-        'email': email.toLowerCase(),
-      if (phone.isNotEmpty && phone != (widget.user.phone ?? '')) 'phone': phone,
-      if (avatar.isNotEmpty && avatar != (widget.user.avatarUrl ?? '')) 'avatarUrl': avatar,
       if (_gender != null && _gender!.isNotEmpty) 'gender': _gender,
-      if (_dob != null) 'dateOfBirth': DateTime.utc(_dob!.year, _dob!.month, _dob!.day).toIso8601String(),
+      if (_dob != null)
+        'dateOfBirth': DateTime.utc(_dob!.year, _dob!.month, _dob!.day).toIso8601String(),
     };
 
     Navigator.pop(context, payload);
@@ -134,7 +144,7 @@ class _EditProfileSheetState extends State<_EditProfileSheet> {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final avatarUrl = _avatarCtrl.text.trim();
+    final avatarUrl = widget.user.avatarUrl ?? '';
 
     return SingleChildScrollView(
       keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
@@ -169,7 +179,7 @@ class _EditProfileSheetState extends State<_EditProfileSheet> {
                     ),
                     const SizedBox(height: 2),
                     Text(
-                      'Keep your traveler details up to date for quick bookings.',
+                      'Update your traveler profile photo, name, gender & birth date.',
                       style: Theme.of(context).textTheme.bodySmall?.copyWith(
                             color: scheme.onSurfaceVariant,
                           ),
@@ -193,60 +203,104 @@ class _EditProfileSheetState extends State<_EditProfileSheet> {
             ),
             child: Row(
               children: [
-                Container(
-                  width: 52,
-                  height: 52,
-                  padding: const EdgeInsets.all(2),
-                  decoration: const BoxDecoration(
-                    shape: BoxShape.circle,
-                    gradient: LinearGradient(
-                      colors: [AppColors.accentRed, Color(0xFFE55D69)],
-                    ),
-                  ),
-                  child: ClipOval(
-                    child: Container(
-                      color: AppColors.primaryCharcoal,
-                      alignment: Alignment.center,
-                      child: avatarUrl.isNotEmpty
-                          ? Image.network(
-                              avatarUrl,
-                              fit: BoxFit.cover,
-                              width: 48,
-                              height: 48,
-                              errorBuilder: (_, __, ___) => Text(
-                                _initials(_nameCtrl.text),
-                                style: const TextStyle(
-                                  color: Colors.white,
-                                  fontWeight: FontWeight.w800,
-                                  fontSize: 16,
-                                ),
-                              ),
-                            )
-                          : Text(
-                              _initials(_nameCtrl.text),
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontWeight: FontWeight.w800,
-                                fontSize: 16,
-                              ),
-                            ),
-                    ),
+                GestureDetector(
+                  onTap: _uploadingPhoto ? null : _pickPhoto,
+                  child: Stack(
+                    clipBehavior: Clip.none,
+                    children: [
+                      Container(
+                        width: 56,
+                        height: 56,
+                        padding: const EdgeInsets.all(2),
+                        decoration: const BoxDecoration(
+                          shape: BoxShape.circle,
+                          gradient: LinearGradient(
+                            colors: [AppColors.accentRed, Color(0xFFE55D69)],
+                          ),
+                        ),
+                        child: ClipOval(
+                          child: Container(
+                            color: AppColors.primaryCharcoal,
+                            alignment: Alignment.center,
+                            child: _uploadingPhoto
+                                ? const SizedBox(
+                                    width: 20,
+                                    height: 20,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                      color: Colors.white,
+                                    ),
+                                  )
+                                : _previewBytes != null
+                                    ? Image.memory(
+                                        _previewBytes!,
+                                        fit: BoxFit.cover,
+                                        width: 52,
+                                        height: 52,
+                                      )
+                                    : avatarUrl.isNotEmpty
+                                        ? Image.network(
+                                            avatarUrl,
+                                            fit: BoxFit.cover,
+                                            width: 52,
+                                            height: 52,
+                                            errorBuilder: (_, __, ___) => Text(
+                                              _initials(_nameCtrl.text),
+                                              style: const TextStyle(
+                                                color: Colors.white,
+                                                fontWeight: FontWeight.w800,
+                                                fontSize: 16,
+                                              ),
+                                            ),
+                                          )
+                                        : Text(
+                                            _initials(_nameCtrl.text),
+                                            style: const TextStyle(
+                                              color: Colors.white,
+                                              fontWeight: FontWeight.w800,
+                                              fontSize: 16,
+                                            ),
+                                          ),
+                          ),
+                        ),
+                      ),
+                      Positioned(
+                        right: -2,
+                        bottom: -2,
+                        child: Container(
+                          width: 22,
+                          height: 22,
+                          decoration: BoxDecoration(
+                            color: AppColors.accentRed,
+                            shape: BoxShape.circle,
+                            border: Border.all(color: scheme.surface, width: 2),
+                          ),
+                          child: const Icon(
+                            Icons.camera_alt_rounded,
+                            size: 11.5,
+                            color: Colors.white,
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
-                const SizedBox(width: 12),
+                const SizedBox(width: 14),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        'Profile Photo URL',
+                        'Profile Photo',
                         style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                               fontWeight: FontWeight.w700,
                               fontSize: 13.5,
                             ),
                       ),
                       Text(
-                        avatarUrl.isNotEmpty ? 'Custom photo linked' : 'Using initials avatar',
+                        _uploadingPhoto
+                            ? 'Uploading photo...'
+                            : 'Tap camera or button to change photo',
                         style: Theme.of(context).textTheme.bodySmall?.copyWith(
                               color: scheme.onSurfaceVariant,
                               fontSize: 11.5,
@@ -256,27 +310,14 @@ class _EditProfileSheetState extends State<_EditProfileSheet> {
                   ),
                 ),
                 TextButton.icon(
-                  onPressed: () => setState(() => _showAvatarField = !_showAvatarField),
-                  icon: Icon(_showAvatarField ? Icons.expand_less_rounded : Icons.link_rounded, size: 17),
-                  label: Text(_showAvatarField ? 'Hide' : 'Set Photo'),
+                  onPressed: _uploadingPhoto ? null : _pickPhoto,
+                  icon: const Icon(Icons.camera_alt_outlined, size: 17),
+                  label: const Text('Change'),
                 ),
               ],
             ),
           ),
-          if (_showAvatarField) ...[
-            const SizedBox(height: 10),
-            TextField(
-              controller: _avatarCtrl,
-              keyboardType: TextInputType.url,
-              onChanged: (_) => setState(() {}),
-              decoration: const InputDecoration(
-                labelText: 'Avatar Image URL (HTTPS)',
-                hintText: 'https://...',
-                prefixIcon: Icon(Icons.image_outlined, size: 20),
-              ),
-            ),
-          ],
-          const SizedBox(height: 12),
+          const SizedBox(height: 14),
           TextField(
             controller: _nameCtrl,
             textCapitalization: TextCapitalization.words,
@@ -289,21 +330,33 @@ class _EditProfileSheetState extends State<_EditProfileSheet> {
           const SizedBox(height: 12),
           TextField(
             controller: _emailCtrl,
-            keyboardType: TextInputType.emailAddress,
-            decoration: const InputDecoration(
-              labelText: 'Email Address',
-              hintText: 'you@example.com',
-              prefixIcon: Icon(Icons.mail_outline_rounded, size: 20),
+            readOnly: true,
+            enabled: false,
+            decoration: InputDecoration(
+              labelText: 'Email Address (Locked)',
+              prefixIcon: const Icon(Icons.mail_outline_rounded, size: 20),
+              suffixIcon: Icon(
+                Icons.lock_outline_rounded,
+                size: 18,
+                color: scheme.onSurfaceVariant,
+              ),
+              helperText: 'Registered email cannot be modified',
             ),
           ),
           const SizedBox(height: 12),
           TextField(
             controller: _phoneCtrl,
-            keyboardType: TextInputType.phone,
-            decoration: const InputDecoration(
-              labelText: 'Mobile Number',
-              hintText: '+919876543210',
-              prefixIcon: Icon(Icons.phone_outlined, size: 20),
+            readOnly: true,
+            enabled: false,
+            decoration: InputDecoration(
+              labelText: 'Mobile Number (Locked)',
+              prefixIcon: const Icon(Icons.phone_outlined, size: 20),
+              suffixIcon: Icon(
+                Icons.lock_outline_rounded,
+                size: 18,
+                color: scheme.onSurfaceVariant,
+              ),
+              helperText: 'Registered mobile number cannot be modified',
             ),
           ),
           const SizedBox(height: 14),
@@ -370,6 +423,7 @@ class _EditProfileSheetState extends State<_EditProfileSheet> {
           AppButton(
             label: 'Save Profile',
             icon: Icons.check_circle_outline_rounded,
+            isLoading: _uploadingPhoto,
             onPressed: _save,
           ),
           const KeyboardInsetSpacer(closedHeight: 8, openExtra: 12),

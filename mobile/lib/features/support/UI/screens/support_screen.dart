@@ -277,12 +277,16 @@ class _SupportScreenState extends ConsumerState<SupportScreen> {
         const SizedBox(height: 18),
         Row(
           children: [
-            Text(
-              'Frequently Asked Questions',
-              style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.w800,
-                    fontSize: context.rsp(15.5),
-                  ),
+            Flexible(
+              child: Text(
+                'Frequently Asked Questions',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.w800,
+                      fontSize: context.rsp(15.5),
+                    ),
+              ),
             ),
             if (_loadingFaqs) ...[
               const SizedBox(width: 10),

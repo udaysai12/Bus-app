@@ -144,7 +144,7 @@ class SupportQuickTopics extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
 
     return SizedBox(
-      height: context.rh(92),
+      height: context.rh(96).clamp(86.0, 108.0),
       child: ListView.separated(
         scrollDirection: Axis.horizontal,
         itemCount: SupportCategory.values.length,

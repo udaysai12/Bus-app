@@ -427,11 +427,14 @@ async function main() {
   const nextYear = new Date(now.getTime() + 365 * 86400000);
   await prisma.coupon.upsert({
     where: { code: 'LSDWELCOME' },
-    update: {},
+    update: {
+      title: 'Your First Luxury Mile, On Us — Flat ₹200 Off',
+      description: 'Step aboard our flagship AC sleepers with an instant ₹200 welcome privilege on fares ₹799+.',
+    },
     create: {
       code: 'LSDWELCOME',
-      title: 'Flat ₹200 Off on First Ride',
-      description: 'Valid for first-time LSD Travels bookings above ₹799.',
+      title: 'Your First Luxury Mile, On Us — Flat ₹200 Off',
+      description: 'Step aboard our flagship AC sleepers with an instant ₹200 welcome privilege on fares ₹799+.',
       discountType: DiscountType.FLAT,
       discountValue: 200,
       minBookingAmount: 799,
@@ -445,11 +448,14 @@ async function main() {
 
   await prisma.coupon.upsert({
     where: { code: 'LUXURY15' },
-    update: {},
+    update: {
+      title: 'Glide in Comfort — 15% Off Signature Coaches',
+      description: 'Enjoy 15% savings (up to ₹350) across AC Sleeper & Multi-Axle Volvo coaches on fares ₹900+.',
+    },
     create: {
       code: 'LUXURY15',
-      title: '15% Off Luxury Sleeper',
-      description: 'Save 15% up to ₹350 on all AC Sleeper and Volvo coaches.',
+      title: 'Glide in Comfort — 15% Off Signature Coaches',
+      description: 'Enjoy 15% savings (up to ₹350) across AC Sleeper & Multi-Axle Volvo coaches on fares ₹900+.',
       discountType: DiscountType.PERCENTAGE,
       discountValue: 15,
       minBookingAmount: 900,

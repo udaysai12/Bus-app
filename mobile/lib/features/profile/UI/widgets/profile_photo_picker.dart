@@ -5,10 +5,25 @@ import 'package:image_picker/image_picker.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/widgets/show_snack_bar.dart';
 
-Future<({Uint8List bytes, String mimeType})?> pickProfilePhotoWithSheet(
-  BuildContext context,
-) async {
-  final source = await showModalBottomSheet<ImageSource>(
+enum _PhotoSheetChoice { camera, gallery, remove }
+
+class ProfilePhotoPickResult {
+  const ProfilePhotoPickResult({
+    this.bytes,
+    this.mimeType,
+    this.removed = false,
+  });
+
+  final Uint8List? bytes;
+  final String? mimeType;
+  final bool removed;
+}
+
+Future<ProfilePhotoPickResult?> pickProfilePhotoWithSheet(
+  BuildContext context, {
+  bool hasExistingPhoto = false,
+}) async {
+  final choice = await showModalBottomSheet<_PhotoSheetChoice>(
     context: context,
     useRootNavigator: true,
     useSafeArea: true,
@@ -36,7 +51,7 @@ Future<({Uint8List bytes, String mimeType})?> pickProfilePhotoWithSheet(
             ),
             const SizedBox(height: 16),
             Text(
-              'Update Profile Photo',
+              'Profile Photo',
               style: Theme.of(ctx).textTheme.titleMedium?.copyWith(
                     fontWeight: FontWeight.w800,
                     fontSize: 17,
@@ -55,7 +70,7 @@ Future<({Uint8List bytes, String mimeType})?> pickProfilePhotoWithSheet(
               accent: AppColors.accentRed,
               title: 'Take Photo',
               subtitle: 'Open device camera',
-              onTap: () => Navigator.pop(ctx, ImageSource.camera),
+              onTap: () => Navigator.pop(ctx, _PhotoSheetChoice.camera),
             ),
             const SizedBox(height: 10),
             _SourceTile(
@@ -63,15 +78,31 @@ Future<({Uint8List bytes, String mimeType})?> pickProfilePhotoWithSheet(
               accent: AppColors.primaryCharcoal,
               title: 'Choose from Gallery',
               subtitle: 'Select image from media library',
-              onTap: () => Navigator.pop(ctx, ImageSource.gallery),
+              onTap: () => Navigator.pop(ctx, _PhotoSheetChoice.gallery),
             ),
+            if (hasExistingPhoto) ...[
+              const SizedBox(height: 10),
+              _SourceTile(
+                icon: Icons.delete_outline_rounded,
+                accent: AppColors.error,
+                title: 'Remove Current Photo',
+                subtitle: 'Switch back to initials avatar',
+                onTap: () => Navigator.pop(ctx, _PhotoSheetChoice.remove),
+              ),
+            ],
           ],
         ),
       );
     },
   );
 
-  if (source == null) return null;
+  if (choice == null) return null;
+  if (choice == _PhotoSheetChoice.remove) {
+    return const ProfilePhotoPickResult(removed: true);
+  }
+
+  final source =
+      choice == _PhotoSheetChoice.camera ? ImageSource.camera : ImageSource.gallery;
 
   try {
     final picker = ImagePicker();
@@ -96,7 +127,7 @@ Future<({Uint8List bytes, String mimeType})?> pickProfilePhotoWithSheet(
         : lower.endsWith('.webp')
             ? 'image/webp'
             : 'image/jpeg';
-    return (bytes: bytes, mimeType: mimeType);
+    return ProfilePhotoPickResult(bytes: bytes, mimeType: mimeType);
   } on PlatformException catch (e) {
     ShowSnackBar.error(
       e.message?.isNotEmpty == true

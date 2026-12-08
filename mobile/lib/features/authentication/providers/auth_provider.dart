@@ -107,6 +107,17 @@ class AuthNotifier extends Notifier<AuthState> {
     }
   }
 
+  Future<bool> removeAvatar() async {
+    try {
+      final user = await _repo.removeAvatar();
+      state = AuthState(status: AuthStatus.authenticated, user: user);
+      return true;
+    } catch (e) {
+      state = state.copyWith(status: AuthStatus.authenticated, errorMessage: e.toString());
+      return false;
+    }
+  }
+
   Future<void> logout() async {
     await _repo.logout();
     state = const AuthState(status: AuthStatus.unauthenticated);

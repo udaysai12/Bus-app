@@ -33,6 +33,15 @@ export async function uploadAvatar(req: Request, res: Response, next: NextFuncti
   }
 }
 
+export async function removeAvatar(req: Request, res: Response, next: NextFunction): Promise<void> {
+  try {
+    const user = await usersService.removeMyAvatar(req.user!.sub);
+    sendSuccess(res, user, 'Profile photo removed');
+  } catch (err) {
+    next(err);
+  }
+}
+
 export async function deleteMe(req: Request, res: Response, next: NextFunction): Promise<void> {
   try {
     const result = await usersService.deleteMyAccount(req.user!.sub);

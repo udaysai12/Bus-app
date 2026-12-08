@@ -5,6 +5,7 @@ import 'package:lsd_travels/core/di/injection_container.dart';
 import 'package:lsd_travels/core/theme/app_theme.dart';
 import 'package:lsd_travels/features/authentication/models/user_model.dart';
 import 'package:lsd_travels/features/authentication/providers/auth_provider.dart';
+import 'package:lsd_travels/features/my_bookings/UI/screens/booking_detail_screen.dart';
 import 'package:lsd_travels/features/profile/UI/screens/profile_screen.dart';
 import 'package:lsd_travels/features/profile/UI/widgets/edit_profile_sheet.dart';
 import 'package:lsd_travels/features/profile/UI/widgets/profile_widgets.dart';
@@ -106,6 +107,7 @@ void main() {
       fullName: 'Uday Sai',
       email: 'uday@lsdtravels.com',
       phone: '+919876543211',
+      avatarUrl: 'https://res.cloudinary.com/demo/image/upload/sample.jpg',
       isVerified: true,
     );
 
@@ -126,6 +128,12 @@ void main() {
     await tester.tap(find.byIcon(Icons.edit_outlined));
     await tester.pumpAndSettle();
     expect(find.text('Save Profile'), findsOneWidget);
+    expect(find.byTooltip('Remove photo'), findsOneWidget);
+    await tester.tap(find.text('Change'));
+    await tester.pumpAndSettle();
+    expect(find.text('Remove Current Photo'), findsOneWidget);
+    await tester.tapAt(const Offset(10, 10));
+    await tester.pumpAndSettle();
     await tester.tap(find.byIcon(Icons.close_rounded));
     await tester.pumpAndSettle();
 
@@ -134,6 +142,46 @@ void main() {
     await tester.tap(find.text('Edit Profile'));
     await tester.pumpAndSettle();
     expect(find.text('Save Profile'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('BookingDetailScreen hides Cancel button when all seats are already cancelled',
+      (tester) async {
+    final booking = <String, dynamic>{
+      'id': 'bk-cancelled-seats',
+      'pnr': 'LSDUM7WY3M',
+      'status': 'CONFIRMED',
+      'totalAmount': 1374.10,
+      'passengers': [
+        {'id': 'pax-1', 'fullName': 'Uday Sai'},
+      ],
+      'schedule': {
+        'departureTime': '2026-12-08T16:00:00.000Z',
+        'route': {
+          'originCity': {'name': 'Mumbai'},
+          'destinationCity': {'name': 'Goa'},
+        },
+      },
+      'seats': [
+        {
+          'seatId': 's-1',
+          'passengerId': 'pax-1',
+          'status': 'CANCELLED',
+          'seat': {'seatNumber': 'L5'},
+        },
+      ],
+    };
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        home: BookingDetailScreen(booking: booking),
+      ),
+    );
+    await tester.pump();
+
+    expect(find.text('Seat L5 • Uday Sai'), findsOneWidget);
+    expect(find.text('Cancel Ticket / Seats'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 }

@@ -41,7 +41,21 @@ class OfferTicketCard extends StatelessWidget {
       'Nov',
       'Dec',
     ];
-    return 'Valid till ${dt.day} ${months[dt.month - 1]}';
+    return 'Valid through ${dt.day} ${months[dt.month - 1]}';
+  }
+
+  String _buildEyebrowTag() {
+    if (offer['firstBookingOnly'] == true) {
+      return 'FIRST-RIDE GIFT';
+    }
+    final type = offer['discountType']?.toString().toUpperCase() ?? '';
+    final val = (offer['discountValue'] as num?)?.toDouble();
+    if (val != null && val > 0) {
+      return type == 'PERCENTAGE'
+          ? 'SAVE ${val.round()}% ON RIDES'
+          : 'FLAT ₹${val.round()} PRIVILEGE';
+    }
+    return isFeatured ? 'SPOTLIGHT TRAVEL PASS' : 'CURATED JOURNEY PERK';
   }
 
   String _buildMetaLine() {
@@ -53,13 +67,13 @@ class OfferTicketCard extends StatelessWidget {
     final description = offer['description']?.toString().trim() ?? '';
 
     if (minAmount > 0) {
-      parts.add('Bookings above ₹${minAmount.round()}');
+      parts.add('Min fare ₹${minAmount.round()}');
     }
     if (maxDiscount != null && maxDiscount > 0) {
-      parts.add('Max ₹${maxDiscount.round()} off');
+      parts.add('Save up to ₹${maxDiscount.round()}');
     }
     if (firstOnly) {
-      parts.add('First booking only');
+      parts.add('New traveler welcome treat');
     }
     if (parts.isEmpty && description.isNotEmpty) {
       return description;
@@ -75,6 +89,7 @@ class OfferTicketCard extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     final code = (offer['code']?.toString() ?? 'OFFER').toUpperCase();
     final title = offer['title']?.toString().trim() ?? '';
+    final eyebrow = _buildEyebrowTag();
     final metaLine = _buildMetaLine();
 
     final fillColor = isFeatured ? AppColors.accentRed : scheme.surface;
@@ -106,6 +121,7 @@ class OfferTicketCard extends StatelessWidget {
               padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 18),
               child: isFeatured
                   ? _FeaturedContent(
+                      eyebrow: eyebrow,
                       code: code,
                       title: title,
                       metaLine: metaLine,
@@ -118,6 +134,7 @@ class OfferTicketCard extends StatelessWidget {
                       idleIcon: idleIcon ?? Icons.content_copy_rounded,
                     )
                   : _StandardContent(
+                      eyebrow: eyebrow,
                       code: code,
                       title: title,
                       metaLine: metaLine,
@@ -140,6 +157,7 @@ class OfferTicketCard extends StatelessWidget {
 
 class _FeaturedContent extends StatelessWidget {
   const _FeaturedContent({
+    required this.eyebrow,
     required this.code,
     required this.title,
     required this.metaLine,
@@ -152,6 +170,7 @@ class _FeaturedContent extends StatelessWidget {
     required this.idleIcon,
   });
 
+  final String eyebrow;
   final String code;
   final String title;
   final String metaLine;
@@ -168,6 +187,23 @@ class _FeaturedContent extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+          decoration: BoxDecoration(
+            color: Colors.white.withValues(alpha: 0.18),
+            borderRadius: BorderRadius.circular(6),
+          ),
+          child: Text(
+            eyebrow,
+            style: const TextStyle(
+              color: Colors.white,
+              fontSize: 9.5,
+              fontWeight: FontWeight.w800,
+              letterSpacing: 0.9,
+            ),
+          ),
+        ),
+        const SizedBox(height: 8),
         Row(
           children: [
             Expanded(
@@ -233,6 +269,7 @@ class _FeaturedContent extends StatelessWidget {
 
 class _StandardContent extends StatelessWidget {
   const _StandardContent({
+    required this.eyebrow,
     required this.code,
     required this.title,
     required this.metaLine,
@@ -246,6 +283,7 @@ class _StandardContent extends StatelessWidget {
     required this.onCopyTap,
   });
 
+  final String eyebrow;
   final String code;
   final String title;
   final String metaLine;
@@ -274,6 +312,18 @@ class _StandardContent extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              Text(
+                eyebrow,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  color: AppColors.accentRed,
+                  fontSize: 9.5,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: 0.9,
+                ),
+              ),
+              const SizedBox(height: 3),
               Text(
                 code,
                 maxLines: 1,

@@ -66,7 +66,9 @@ export async function updateMyProfile(userId: string, payload: Record<string, un
           },
           update: {
             ...(payload.fullName !== undefined ? { fullName: String(payload.fullName) } : {}),
-            ...(payload.avatarUrl !== undefined ? { avatarUrl: String(payload.avatarUrl) } : {}),
+            ...(payload.avatarUrl !== undefined
+              ? { avatarUrl: payload.avatarUrl === null ? null : String(payload.avatarUrl) }
+              : {}),
             ...(payload.dateOfBirth !== undefined
               ? { dateOfBirth: new Date(String(payload.dateOfBirth)) }
               : {}),
@@ -134,6 +136,34 @@ export async function uploadMyAvatar(
           },
           update: {
             avatarUrl: uploaded.url,
+          },
+        },
+      },
+    },
+    include: { profile: true, notificationPref: true },
+  });
+
+  return sanitizeUser(updated);
+}
+
+export async function removeMyAvatar(userId: string) {
+  const user = await prisma.user.findFirst({
+    where: { id: userId, deletedAt: null },
+    include: { profile: true },
+  });
+  if (!user) throw new NotFoundError('User not found');
+
+  const updated = await prisma.user.update({
+    where: { id: userId },
+    data: {
+      profile: {
+        upsert: {
+          create: {
+            fullName: user.profile?.fullName ?? 'Traveler',
+            avatarUrl: null,
+          },
+          update: {
+            avatarUrl: null,
           },
         },
       },

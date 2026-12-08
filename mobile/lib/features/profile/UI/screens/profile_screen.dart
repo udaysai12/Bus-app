@@ -36,11 +36,34 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     return ok;
   }
 
-  Future<void> _changePhotoDirectly() async {
+  Future<bool> _removePhotoBytes() async {
+    if (mounted) setState(() => _uploadingPhoto = true);
+    final ok = await ref.read(authProvider.notifier).removeAvatar();
+    if (mounted) setState(() => _uploadingPhoto = false);
+    if (!ok) {
+      final err = ref.read(authProvider).errorMessage;
+      ShowSnackBar.error((err != null && err.isNotEmpty) ? err : 'Failed to remove photo');
+    }
+    return ok;
+  }
+
+  Future<void> _changePhotoDirectly(UserModel? user) async {
     if (_uploadingPhoto) return;
-    final picked = await pickProfilePhotoWithSheet(context);
+    final hasPhoto = (user?.avatarUrl?.isNotEmpty ?? false);
+    final picked = await pickProfilePhotoWithSheet(
+      context,
+      hasExistingPhoto: hasPhoto,
+    );
     if (picked == null || !mounted) return;
-    final ok = await _uploadPhotoBytes(picked.bytes, picked.mimeType);
+    if (picked.removed) {
+      final ok = await _removePhotoBytes();
+      if (ok) ShowSnackBar.info('Profile photo removed');
+      return;
+    }
+    final bytes = picked.bytes;
+    final mimeType = picked.mimeType;
+    if (bytes == null || mimeType == null) return;
+    final ok = await _uploadPhotoBytes(bytes, mimeType);
     if (ok) ShowSnackBar.success('Profile photo updated');
   }
 
@@ -50,6 +73,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       context,
       user: user,
       onUploadPhoto: _uploadPhotoBytes,
+      onRemovePhoto: _removePhotoBytes,
     );
     if (payload == null || payload.isEmpty) return;
 
@@ -132,7 +156,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
             child: ProfileHeaderCard(
               user: user,
               onEditName: () => _editProfile(user),
-              onChangePhoto: _changePhotoDirectly,
+              onChangePhoto: () => _changePhotoDirectly(user),
               isUploadingPhoto: _uploadingPhoto,
               onSignIn: () => AppNavigator.push(context, AppRoutes.login),
             ),

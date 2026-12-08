@@ -13,6 +13,7 @@ Future<Map<String, dynamic>?> showEditProfileSheet(
   BuildContext context, {
   required UserModel user,
   Future<bool> Function(Uint8List bytes, String mimeType)? onUploadPhoto,
+  Future<bool> Function()? onRemovePhoto,
 }) {
   return showModalBottomSheet<Map<String, dynamic>>(
     context: context,
@@ -23,7 +24,11 @@ Future<Map<String, dynamic>?> showEditProfileSheet(
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
     ),
-    builder: (_) => _EditProfileSheet(user: user, onUploadPhoto: onUploadPhoto),
+    builder: (_) => _EditProfileSheet(
+      user: user,
+      onUploadPhoto: onUploadPhoto,
+      onRemovePhoto: onRemovePhoto,
+    ),
   );
 }
 
@@ -31,10 +36,12 @@ class _EditProfileSheet extends StatefulWidget {
   const _EditProfileSheet({
     required this.user,
     this.onUploadPhoto,
+    this.onRemovePhoto,
   });
 
   final UserModel user;
   final Future<bool> Function(Uint8List bytes, String mimeType)? onUploadPhoto;
+  final Future<bool> Function()? onRemovePhoto;
 
   @override
   State<_EditProfileSheet> createState() => _EditProfileSheetState();
@@ -53,7 +60,11 @@ class _EditProfileSheetState extends State<_EditProfileSheet> {
   String? _gender;
   DateTime? _dob;
   Uint8List? _previewBytes;
+  bool _photoRemoved = false;
   bool _uploadingPhoto = false;
+
+  bool get _hasActivePhoto =>
+      _previewBytes != null || (!_photoRemoved && (widget.user.avatarUrl?.isNotEmpty ?? false));
 
   @override
   void initState() {
@@ -84,18 +95,50 @@ class _EditProfileSheetState extends State<_EditProfileSheet> {
     return '${parts.first[0]}${parts.last[0]}'.toUpperCase();
   }
 
+  Future<void> _removePhoto() async {
+    if (_uploadingPhoto || !_hasActivePhoto) return;
+    setState(() => _uploadingPhoto = true);
+    var ok = true;
+    if (widget.onRemovePhoto != null) {
+      ok = await widget.onRemovePhoto!();
+    }
+    if (!mounted) return;
+    setState(() {
+      _uploadingPhoto = false;
+      if (ok) {
+        _previewBytes = null;
+        _photoRemoved = true;
+      }
+    });
+    if (ok) {
+      ShowSnackBar.info('Profile photo removed');
+    }
+  }
+
   Future<void> _pickPhoto() async {
     if (_uploadingPhoto) return;
-    final picked = await pickProfilePhotoWithSheet(context);
+    final picked = await pickProfilePhotoWithSheet(
+      context,
+      hasExistingPhoto: _hasActivePhoto,
+    );
     if (picked == null || !mounted) return;
+    if (picked.removed) {
+      await _removePhoto();
+      return;
+    }
+
+    final bytes = picked.bytes;
+    final mimeType = picked.mimeType;
+    if (bytes == null || mimeType == null) return;
 
     setState(() {
-      _previewBytes = picked.bytes;
+      _previewBytes = bytes;
+      _photoRemoved = false;
       _uploadingPhoto = true;
     });
 
     if (widget.onUploadPhoto != null) {
-      final ok = await widget.onUploadPhoto!(picked.bytes, picked.mimeType);
+      final ok = await widget.onUploadPhoto!(bytes, mimeType);
       if (mounted) {
         setState(() => _uploadingPhoto = false);
         if (ok) {
@@ -238,7 +281,7 @@ class _EditProfileSheetState extends State<_EditProfileSheet> {
                                         width: 52,
                                         height: 52,
                                       )
-                                    : avatarUrl.isNotEmpty
+                                    : (!_photoRemoved && avatarUrl.isNotEmpty)
                                         ? Image.network(
                                             avatarUrl,
                                             fit: BoxFit.cover,
@@ -314,6 +357,16 @@ class _EditProfileSheetState extends State<_EditProfileSheet> {
                   icon: const Icon(Icons.camera_alt_outlined, size: 17),
                   label: const Text('Change'),
                 ),
+                if (_hasActivePhoto)
+                  IconButton(
+                    tooltip: 'Remove photo',
+                    onPressed: _uploadingPhoto ? null : _removePhoto,
+                    icon: const Icon(
+                      Icons.delete_outline_rounded,
+                      size: 20,
+                      color: AppColors.error,
+                    ),
+                  ),
               ],
             ),
           ),

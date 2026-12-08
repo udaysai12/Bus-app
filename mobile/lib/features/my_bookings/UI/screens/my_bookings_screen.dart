@@ -24,11 +24,10 @@ class MyBookingsScreen extends ConsumerStatefulWidget {
 class _MyBookingsScreenState extends ConsumerState<MyBookingsScreen> {
   int _tabIndex = 0;
   int _loadSeq = 0;
-  final Map<int, List<Map<String, dynamic>>> _tabBookings = {};
+  final List<Map<String, dynamic>> _allBookings = [];
   bool _loading = true;
   String? _error;
 
-  static const _tabs = ['upcoming', 'completed', 'cancelled'];
   static const _tabLabels = ['Upcoming', 'Completed', 'Cancelled'];
 
   @override
@@ -38,41 +37,39 @@ class _MyBookingsScreenState extends ConsumerState<MyBookingsScreen> {
   }
 
   Future<void> _load({bool forceRefresh = false}) async {
-    final targetTab = _tabIndex;
     final seq = ++_loadSeq;
     if (!ref.read(authProvider).isAuthenticated) {
       setState(() {
         _loading = false;
-        _tabBookings.clear();
+        _allBookings.clear();
       });
       return;
     }
 
-    final hasExisting = _tabBookings.containsKey(targetTab);
     setState(() {
-      _loading = !hasExisting || forceRefresh;
+      _loading = _allBookings.isEmpty || forceRefresh;
       _error = null;
     });
 
     try {
       if (forceRefresh) {
         await sl<DioClient>().invalidateCachePrefix('bookings_');
-        if (mounted && forceRefresh) {
-          _tabBookings.removeWhere((k, _) => k != targetTab);
-        }
       }
-      final tab = _tabs[targetTab];
       final res = await sl<DioClient>().get(
         ApiEndpoints.bookings,
-        query: {'tab': tab},
-        cacheKey: 'bookings_tab_$tab',
+        cacheKey: 'bookings_all',
         cacheTtl: const Duration(minutes: 2),
         forceRefresh: forceRefresh,
       );
       if (!mounted || seq != _loadSeq) return;
-      final list = (res['data'] as List<dynamic>? ?? const []).cast<Map<String, dynamic>>();
+      final rawList = (res['data'] as List<dynamic>? ?? const [])
+          .whereType<Map>()
+          .map((e) => Map<String, dynamic>.from(e))
+          .toList();
       setState(() {
-        _tabBookings[targetTab] = list;
+        _allBookings
+          ..clear()
+          ..addAll(rawList);
         _loading = false;
       });
     } catch (e) {
@@ -88,20 +85,59 @@ class _MyBookingsScreenState extends ConsumerState<MyBookingsScreen> {
   void _selectTab(int idx) {
     if (_tabIndex == idx) return;
     setState(() => _tabIndex = idx);
-    _load();
+  }
+
+  bool _matchesTab(Map<String, dynamic> b, int tabIndex) {
+    final status = b['status']?.toString().toUpperCase() ?? '';
+    final schedule = b['schedule'] as Map<String, dynamic>? ?? const {};
+    final scheduleStatus = schedule['status']?.toString().toUpperCase() ?? '';
+    final seats = (b['seats'] as List<dynamic>? ?? const []).whereType<Map>().toList();
+    final allSeatsCancelled = seats.isNotEmpty &&
+        seats.every((s) => s['status']?.toString().toUpperCase() == 'CANCELLED');
+    final isCancelled = status == 'CANCELLED' ||
+        status == 'FAILED' ||
+        scheduleStatus == 'CANCELLED' ||
+        allSeatsCancelled;
+
+    final now = DateTime.now();
+    final depTime = DateTime.tryParse(schedule['departureTime']?.toString() ?? '')?.toLocal();
+    final arrivalTime = DateTime.tryParse(schedule['arrivalTime']?.toString() ?? '')?.toLocal();
+    final createdAt = DateTime.tryParse(b['createdAt']?.toString() ?? '')?.toLocal();
+
+    final isCompleted = !isCancelled &&
+        (status == 'COMPLETED' ||
+            scheduleStatus == 'COMPLETED' ||
+            ((status == 'CONFIRMED' || status == 'PARTIALLY_CANCELLED') &&
+                arrivalTime != null &&
+                depTime != null &&
+                createdAt != null &&
+                arrivalTime.isBefore(now) &&
+                createdAt.isBefore(depTime)));
+
+    if (tabIndex == 0) {
+      return !isCancelled &&
+          !isCompleted &&
+          (status == 'CONFIRMED' ||
+              status == 'PARTIALLY_CANCELLED' ||
+              status == 'PENDING_PAYMENT');
+    }
+    if (tabIndex == 1) {
+      return isCompleted;
+    }
+    return isCancelled || status == 'PARTIALLY_CANCELLED';
   }
 
   @override
   Widget build(BuildContext context) {
     ref.listen<AuthState>(authProvider, (prev, next) {
       if (prev?.isAuthenticated != next.isAuthenticated) {
-        _tabBookings.clear();
+        _allBookings.clear();
         _load(forceRefresh: next.isAuthenticated);
       }
     });
     ref.listen<CheckoutState>(checkoutProvider, (prev, next) {
       if (next.createdBooking != null && next.createdBooking != prev?.createdBooking) {
-        _tabBookings.clear();
+        _allBookings.clear();
         sl<DioClient>().invalidateCachePrefix('bookings_');
         _load(forceRefresh: true);
       }
@@ -109,7 +145,7 @@ class _MyBookingsScreenState extends ConsumerState<MyBookingsScreen> {
 
     final authed = ref.watch(authProvider).isAuthenticated;
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final bookings = _tabBookings[_tabIndex] ?? const <Map<String, dynamic>>[];
+    final bookings = _allBookings.where((b) => _matchesTab(b, _tabIndex)).toList();
 
     return CommonScaffold(
       enableGlobalPopScope: false,

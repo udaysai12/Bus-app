@@ -45,15 +45,18 @@ class BookingCardWidget extends StatelessWidget {
     final dest =
         (route['destinationCity'] as Map<String, dynamic>?)?['name']?.toString() ?? 'Destination';
     final dep = DateTime.tryParse(schedule['departureTime']?.toString() ?? '')?.toLocal();
-    final seats = (booking['seats'] as List<dynamic>? ?? const [])
-        .whereType<Map>()
+    final seatMaps = (booking['seats'] as List<dynamic>? ?? const []).whereType<Map>().toList();
+    final seats = seatMaps
         .map((s) {
           final seat = s['seat'];
           return seat is Map ? seat['seatNumber']?.toString() : null;
         })
         .whereType<String>()
         .toList();
-    final status = booking['status']?.toString() ?? '';
+    final allSeatsCancelled = seatMaps.isNotEmpty &&
+        seatMaps.every((s) => s['status']?.toString().toUpperCase() == 'CANCELLED');
+    final rawStatus = booking['status']?.toString() ?? '';
+    final status = allSeatsCancelled ? 'CANCELLED' : rawStatus;
     final statusColor = _statusColor(status);
     final totalAmount = (booking['totalAmount'] as num?)?.toDouble() ?? 0;
     final scheme = Theme.of(context).colorScheme;

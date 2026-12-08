@@ -5,7 +5,7 @@ export const updateMeSchema = z.object({
   fullName: z.string().trim().min(2).max(100).optional(),
   email: z.string().trim().email().optional(),
   phone: z.string().trim().regex(/^\+?[1-9]\d{9,14}$/).optional(),
-  avatarUrl: z.string().url().optional(),
+  avatarUrl: z.string().url().nullable().optional(),
   dateOfBirth: z.string().datetime().optional(),
   gender: z.nativeEnum(Gender).optional(),
   preferredLanguage: z.string().min(2).max(10).optional(),

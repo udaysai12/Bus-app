@@ -60,16 +60,41 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
     }
   }
 
+  String _resolvePassengerName(Map<dynamic, dynamic> seatEntry, List<dynamic> passengers) {
+    final paxMap = seatEntry['passenger'];
+    if (paxMap is Map && (paxMap['fullName']?.toString().trim().isNotEmpty ?? false)) {
+      return paxMap['fullName'].toString().trim();
+    }
+    final passengerId = seatEntry['passengerId']?.toString();
+    if (passengerId != null && passengerId.isNotEmpty) {
+      for (final p in passengers.whereType<Map>()) {
+        if (p['id']?.toString() == passengerId &&
+            (p['fullName']?.toString().trim().isNotEmpty ?? false)) {
+          return p['fullName'].toString().trim();
+        }
+      }
+    }
+    return 'Traveler';
+  }
+
   @override
   Widget build(BuildContext context) {
     final b = widget.booking;
-    final status = b['status']?.toString() ?? '';
-    final canCancel = status == 'CONFIRMED' || status == 'PARTIALLY_CANCELLED';
+    final rawStatus = b['status']?.toString() ?? '';
+    final seats = (b['seats'] as List<dynamic>? ?? const []);
+    final passengers = (b['passengers'] as List<dynamic>? ?? const []);
+    final seatMaps = seats.whereType<Map>().toList();
+    final hasActiveConfirmedSeats =
+        seatMaps.any((m) => m['status']?.toString().toUpperCase() == 'CONFIRMED');
+    final allSeatsCancelled =
+        seatMaps.isNotEmpty && seatMaps.every((m) => m['status']?.toString().toUpperCase() == 'CANCELLED');
+    final status = allSeatsCancelled ? 'CANCELLED' : rawStatus;
+    final canCancel =
+        (status == 'CONFIRMED' || status == 'PARTIALLY_CANCELLED') && hasActiveConfirmedSeats;
     final schedule = b['schedule'] as Map<String, dynamic>? ?? const {};
     final route = schedule['route'] as Map<String, dynamic>? ?? const {};
     final origin = (route['originCity'] as Map<String, dynamic>?)?['name'] ?? '';
     final dest = (route['destinationCity'] as Map<String, dynamic>?)?['name'] ?? '';
-    final seats = (b['seats'] as List<dynamic>? ?? const []);
     final dep = DateTime.tryParse(schedule['departureTime']?.toString() ?? '')?.toLocal();
 
     return CommonScaffold(
@@ -87,16 +112,22 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
                   Text('$origin → $dest', style: Theme.of(context).textTheme.titleLarge),
                   const SizedBox(height: 6),
                   if (dep != null) Text('Departure: ${dep.formattedDayDate} at ${dep.formattedTime}'),
-                  Text('Status: $status',
-                      style: const TextStyle(fontWeight: FontWeight.w700, color: AppColors.accentRed)),
+                  Text(
+                    'Status: $status',
+                    style: TextStyle(
+                      fontWeight: FontWeight.w700,
+                      color: status == 'CANCELLED' ? AppColors.error : AppColors.accentRed,
+                    ),
+                  ),
                   const Divider(height: 20),
-                  ...seats.whereType<Map>().map((m) {
+                  ...seatMaps.map((m) {
                     final seatMap = m['seat'];
-                    final paxMap = m['passenger'];
                     final seatNo = seatMap is Map ? seatMap['seatNumber']?.toString() ?? '' : '';
-                    final pax = paxMap is Map ? paxMap['fullName']?.toString() ?? '' : '';
+                    final pax = _resolvePassengerName(m, passengers);
+                    final seatStatus = m['status']?.toString() ?? '';
+                    final isSeatCancelled = seatStatus.toUpperCase() == 'CANCELLED';
                     return Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 3),
+                      padding: const EdgeInsets.symmetric(vertical: 4),
                       child: Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
@@ -107,7 +138,14 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
                             ),
                           ),
                           const SizedBox(width: 8),
-                          Text(m['status']?.toString() ?? ''),
+                          Text(
+                            seatStatus,
+                            style: TextStyle(
+                              fontWeight: FontWeight.w700,
+                              fontSize: 12,
+                              color: isSeatCancelled ? AppColors.error : AppColors.success,
+                            ),
+                          ),
                         ],
                       ),
                     );

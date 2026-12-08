@@ -129,6 +129,12 @@ class AuthRepository {
     return UserModel.fromJson(res['data'] as Map<String, dynamic>);
   }
 
+  Future<UserModel> removeAvatar() async {
+    final res = await _dio.delete(ApiEndpoints.uploadAvatar);
+    await _dio.invalidateCache('user_me');
+    return UserModel.fromJson(res['data'] as Map<String, dynamic>);
+  }
+
   Future<void> logout() async {
     final refreshToken = await _secureStorage.getRefreshToken();
     try {

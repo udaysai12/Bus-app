@@ -1,4 +1,3 @@
-import path from 'path';
 import express from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
@@ -61,7 +60,6 @@ export function createApp() {
   });
   app.use('/api', limiter);
 
-  app.use('/uploads', express.static(path.resolve(process.cwd(), 'uploads')));
   app.use('/api/docs', swaggerUi.serve, swaggerUi.setup(swaggerSpec));
   app.get('/api/docs.json', (_req, res) => res.json(swaggerSpec));
 

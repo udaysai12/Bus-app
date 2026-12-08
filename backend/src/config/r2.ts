@@ -1,16 +1,6 @@
-import fs from 'fs';
 import path from 'path';
 import { v2 as cloudinary } from 'cloudinary';
 import { env } from './env';
-
-const LOCAL_UPLOADS_DIR = path.resolve(process.cwd(), 'uploads');
-
-function ensureLocalDir(filePath: string): void {
-  const dir = path.dirname(filePath);
-  if (!fs.existsSync(dir)) {
-    fs.mkdirSync(dir, { recursive: true });
-  }
-}
 
 function resolveCloudinaryCredentials(): {
   cloudName: string;
@@ -57,8 +47,8 @@ class StorageService {
     }
   }
 
-  get provider(): 'cloudinary' | 'local' {
-    return this.cloudinaryReady ? 'cloudinary' : 'local';
+  get provider(): 'cloudinary' | 'unconfigured' {
+    return this.cloudinaryReady ? 'cloudinary' : 'unconfigured';
   }
 
   async uploadBuffer(
@@ -66,23 +56,13 @@ class StorageService {
     body: Buffer,
     contentType: string
   ): Promise<{ key: string; url: string }> {
-    const cleanKey = key.replace(/^\/+/, '');
-
-    if (this.cloudinaryReady) {
-      return this.uploadToCloudinary(cleanKey, body, contentType);
+    if (!this.cloudinaryReady) {
+      throw new Error(
+        'Cloudinary storage is not configured. Set CLOUDINARY_URL or CLOUDINARY_CLOUD_NAME/API_KEY/API_SECRET.'
+      );
     }
 
-    const fullPath = path.join(LOCAL_UPLOADS_DIR, cleanKey);
-    ensureLocalDir(fullPath);
-    fs.writeFileSync(fullPath, body);
-    return { key: cleanKey, url: `http://localhost:${env.PORT}/uploads/${cleanKey}` };
-  }
-
-  private uploadToCloudinary(
-    cleanKey: string,
-    body: Buffer,
-    contentType: string
-  ): Promise<{ key: string; url: string }> {
+    const cleanKey = key.replace(/^\/+/, '');
     const isImage = contentType.startsWith('image/');
     const resourceType: 'image' | 'raw' = isImage ? 'image' : 'raw';
     const rootFolder = env.CLOUDINARY_FOLDER.replace(/^\/+|\/+$/g, '');
@@ -115,12 +95,12 @@ class StorageService {
     if (key.startsWith('http://') || key.startsWith('https://')) {
       return key;
     }
-    const cleanKey = key.replace(/^\/+/, '');
-    if (this.cloudinaryReady) {
-      const resourceType = cleanKey.endsWith('.pdf') ? 'raw' : 'image';
-      return cloudinary.url(cleanKey, { resource_type: resourceType, secure: true });
+    if (!this.cloudinaryReady) {
+      throw new Error('Cloudinary storage is not configured.');
     }
-    return `http://localhost:${env.PORT}/uploads/${cleanKey}`;
+    const cleanKey = key.replace(/^\/+/, '');
+    const resourceType = cleanKey.endsWith('.pdf') ? 'raw' : 'image';
+    return cloudinary.url(cleanKey, { resource_type: resourceType, secure: true });
   }
 }
 

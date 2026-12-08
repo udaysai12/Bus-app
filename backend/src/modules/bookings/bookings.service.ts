@@ -206,30 +206,35 @@ export async function listUserBookings(userId: string, tab?: string) {
     orderBy: { createdAt: 'desc' },
   });
 
+  const isCancelled = (b: (typeof bookings)[number]) =>
+    b.status === BookingStatus.CANCELLED ||
+    b.status === BookingStatus.FAILED ||
+    b.schedule.status === 'CANCELLED';
+
+  const isCompleted = (b: (typeof bookings)[number]) =>
+    !isCancelled(b) &&
+    (b.status === BookingStatus.COMPLETED ||
+      b.schedule.status === 'COMPLETED' ||
+      ((b.status === BookingStatus.CONFIRMED || b.status === BookingStatus.PARTIALLY_CANCELLED) &&
+        b.schedule.arrivalTime < now &&
+        b.createdAt < b.schedule.departureTime));
+
+  const isUpcoming = (b: (typeof bookings)[number]) =>
+    !isCancelled(b) &&
+    !isCompleted(b) &&
+    (b.status === BookingStatus.CONFIRMED ||
+      b.status === BookingStatus.PARTIALLY_CANCELLED ||
+      b.status === BookingStatus.PENDING_PAYMENT);
+
   if (tab === 'upcoming') {
-    return bookings.filter(
-      (b) =>
-        (b.status === BookingStatus.CONFIRMED ||
-          b.status === BookingStatus.PARTIALLY_CANCELLED ||
-          b.status === BookingStatus.PENDING_PAYMENT) &&
-        b.schedule.departureTime >= now
-    );
+    return bookings.filter(isUpcoming);
   }
   if (tab === 'completed') {
-    return bookings.filter(
-      (b) =>
-        b.status === BookingStatus.COMPLETED ||
-        ((b.status === BookingStatus.CONFIRMED || b.status === BookingStatus.PARTIALLY_CANCELLED) &&
-          b.schedule.departureTime < now)
-    );
+    return bookings.filter(isCompleted);
   }
   if (tab === 'cancelled') {
     return bookings.filter(
-      (b) =>
-        b.status === BookingStatus.CANCELLED ||
-        b.status === BookingStatus.FAILED ||
-        b.status === BookingStatus.PARTIALLY_CANCELLED ||
-        (b.status === BookingStatus.PENDING_PAYMENT && b.schedule.departureTime < now)
+      (b) => isCancelled(b) || b.status === BookingStatus.PARTIALLY_CANCELLED
     );
   }
   return bookings;

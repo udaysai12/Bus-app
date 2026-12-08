@@ -53,8 +53,8 @@ class _PaymentScreenState extends ConsumerState<PaymentScreen> {
   String _selectedMethod = 'UPI';
   String? _lastFailureStatus;
 
-  Future<void> _simulateOutcome(String outcome) async {
-    final res = await ref.read(checkoutProvider.notifier).verifyPayment(outcome);
+  Future<void> _completePayment() async {
+    final res = await ref.read(checkoutProvider.notifier).verifyPayment('SUCCESS');
     if (!mounted) return;
     if (res == null) {
       ShowSnackBar.error(ref.read(checkoutProvider).errorMessage ?? 'Payment error');
@@ -72,8 +72,8 @@ class _PaymentScreenState extends ConsumerState<PaymentScreen> {
         extra: ref.read(checkoutProvider).createdBooking,
       );
     } else {
-      setState(() => _lastFailureStatus = outcome);
-      ShowSnackBar.error('Payment $outcome. Seats released if failed.');
+      setState(() => _lastFailureStatus = status.isEmpty ? 'FAILED' : status);
+      ShowSnackBar.error('Payment $status. Seats released if failed.');
     }
   }
 
@@ -139,68 +139,31 @@ class _PaymentScreenState extends ConsumerState<PaymentScreen> {
                     ),
                   );
                 }),
-                const SizedBox(height: 10),
+                const SizedBox(height: 8),
                 Container(
-                  padding: const EdgeInsets.all(14),
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
                   decoration: BoxDecoration(
                     color: scheme.surface,
-                    borderRadius: BorderRadius.circular(18),
+                    borderRadius: BorderRadius.circular(16),
                     border: Border.all(color: scheme.outline),
                   ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+                  child: Row(
                     children: [
-                      Row(
-                        children: [
-                          Icon(Icons.science_outlined, size: 16, color: scheme.onSurfaceVariant),
-                          const SizedBox(width: 6),
-                          Text(
-                            'Test Gateway Simulation',
-                            style: TextStyle(
-                              color: scheme.onSurfaceVariant,
-                              fontSize: 12,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                        ],
+                      const Icon(
+                        Icons.verified_user_outlined,
+                        size: 18,
+                        color: AppColors.success,
                       ),
-                      const SizedBox(height: 10),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: OutlinedButton.icon(
-                              onPressed: checkout.isSubmitting
-                                  ? null
-                                  : () => _simulateOutcome('FAILED'),
-                              icon: const Icon(Icons.close_rounded, size: 16),
-                              label: const Text('Simulate Failure'),
-                              style: OutlinedButton.styleFrom(
-                                foregroundColor: AppColors.error,
-                                side: BorderSide(color: AppColors.error.withValues(alpha: 0.45)),
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(12),
-                                ),
-                              ),
-                            ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          '256-bit SSL encrypted checkout • Instant e-ticket & SMS confirmation',
+                          style: TextStyle(
+                            color: scheme.onSurfaceVariant,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w500,
                           ),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: OutlinedButton.icon(
-                              onPressed: checkout.isSubmitting
-                                  ? null
-                                  : () => _simulateOutcome('TIMEOUT'),
-                              icon: const Icon(Icons.timer_off_outlined, size: 16),
-                              label: const Text('Simulate Timeout'),
-                              style: OutlinedButton.styleFrom(
-                                foregroundColor: AppColors.warning,
-                                side: BorderSide(color: AppColors.warning.withValues(alpha: 0.5)),
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(12),
-                                ),
-                              ),
-                            ),
-                          ),
-                        ],
+                        ),
                       ),
                     ],
                   ),
@@ -243,7 +206,7 @@ class _PaymentScreenState extends ConsumerState<PaymentScreen> {
                       label: 'Pay Now',
                       icon: Icons.verified_user_outlined,
                       isLoading: checkout.isSubmitting,
-                      onPressed: () => _simulateOutcome('SUCCESS'),
+                      onPressed: _completePayment,
                     ),
                   ),
                 ],

@@ -24,7 +24,7 @@ class MyBookingsScreen extends ConsumerStatefulWidget {
 class _MyBookingsScreenState extends ConsumerState<MyBookingsScreen> {
   int _tabIndex = 0;
   int _loadSeq = 0;
-  List<Map<String, dynamic>> _bookings = [];
+  final Map<int, List<Map<String, dynamic>>> _tabBookings = {};
   bool _loading = true;
   String? _error;
 
@@ -38,33 +38,41 @@ class _MyBookingsScreenState extends ConsumerState<MyBookingsScreen> {
   }
 
   Future<void> _load({bool forceRefresh = false}) async {
+    final targetTab = _tabIndex;
     final seq = ++_loadSeq;
     if (!ref.read(authProvider).isAuthenticated) {
       setState(() {
         _loading = false;
-        _bookings = [];
+        _tabBookings.clear();
       });
       return;
     }
+
+    final hasExisting = _tabBookings.containsKey(targetTab);
     setState(() {
-      _loading = true;
+      _loading = !hasExisting || forceRefresh;
       _error = null;
     });
+
     try {
       if (forceRefresh) {
         await sl<DioClient>().invalidateCachePrefix('bookings_');
+        if (mounted && forceRefresh) {
+          _tabBookings.removeWhere((k, _) => k != targetTab);
+        }
       }
-      final tab = _tabs[_tabIndex];
+      final tab = _tabs[targetTab];
       final res = await sl<DioClient>().get(
         ApiEndpoints.bookings,
         query: {'tab': tab},
         cacheKey: 'bookings_tab_$tab',
-        cacheTtl: const Duration(minutes: 3),
+        cacheTtl: const Duration(minutes: 2),
         forceRefresh: forceRefresh,
       );
       if (!mounted || seq != _loadSeq) return;
+      final list = (res['data'] as List<dynamic>? ?? const []).cast<Map<String, dynamic>>();
       setState(() {
-        _bookings = (res['data'] as List<dynamic>? ?? const []).cast<Map<String, dynamic>>();
+        _tabBookings[targetTab] = list;
         _loading = false;
       });
     } catch (e) {
@@ -87,11 +95,13 @@ class _MyBookingsScreenState extends ConsumerState<MyBookingsScreen> {
   Widget build(BuildContext context) {
     ref.listen<AuthState>(authProvider, (prev, next) {
       if (prev?.isAuthenticated != next.isAuthenticated) {
-        _load();
+        _tabBookings.clear();
+        _load(forceRefresh: next.isAuthenticated);
       }
     });
     ref.listen<CheckoutState>(checkoutProvider, (prev, next) {
       if (next.createdBooking != null && next.createdBooking != prev?.createdBooking) {
+        _tabBookings.clear();
         sl<DioClient>().invalidateCachePrefix('bookings_');
         _load(forceRefresh: true);
       }
@@ -99,6 +109,7 @@ class _MyBookingsScreenState extends ConsumerState<MyBookingsScreen> {
 
     final authed = ref.watch(authProvider).isAuthenticated;
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final bookings = _tabBookings[_tabIndex] ?? const <Map<String, dynamic>>[];
 
     return CommonScaffold(
       enableGlobalPopScope: false,
@@ -159,18 +170,18 @@ class _MyBookingsScreenState extends ConsumerState<MyBookingsScreen> {
                       actionLabel: 'Sign In',
                       onAction: () => AppNavigator.push(context, AppRoutes.login),
                     )
-                  : _loading
-                      ? const LoadingSkeletonList(
-                          key: ValueKey('bookings_loading'),
+                  : _loading && bookings.isEmpty
+                      ? LoadingSkeletonList(
+                          key: ValueKey('bookings_loading_$_tabIndex'),
                           loadingText: 'Fetching your journeys...',
                         )
-                      : _error != null
+                      : _error != null && bookings.isEmpty
                           ? ErrorStateView(
-                              key: const ValueKey('bookings_error'),
+                              key: ValueKey('bookings_error_$_tabIndex'),
                               message: _error!,
-                              onRetry: _load,
+                              onRetry: () => _load(forceRefresh: true),
                             )
-                          : _bookings.isEmpty
+                          : bookings.isEmpty
                               ? EmptyStateView(
                                   key: ValueKey('bookings_empty_$_tabIndex'),
                                   icon: Icons.directions_bus_outlined,
@@ -186,10 +197,10 @@ class _MyBookingsScreenState extends ConsumerState<MyBookingsScreen> {
                                   onRefresh: () => _load(forceRefresh: true),
                                   child: ListView.separated(
                                     padding: const EdgeInsets.fromLTRB(16, 10, 16, 24),
-                                    itemCount: _bookings.length,
+                                    itemCount: bookings.length,
                                     separatorBuilder: (_, __) => const SizedBox(height: 12),
                                     itemBuilder: (context, idx) {
-                                      final b = _bookings[idx];
+                                      final b = bookings[idx];
                                       return AnimatedStaggerItem(
                                         index: idx,
                                         child: TactileTapScale(

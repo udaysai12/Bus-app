@@ -1,0 +1,97 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:lsd_travels/core/di/injection_container.dart';
+import 'package:lsd_travels/core/theme/app_theme.dart';
+import 'package:lsd_travels/features/authentication/models/user_model.dart';
+import 'package:lsd_travels/features/profile/UI/widgets/edit_profile_sheet.dart';
+import 'package:lsd_travels/features/profile/UI/widgets/profile_widgets.dart';
+import 'package:lsd_travels/features/support/UI/screens/support_screen.dart';
+
+void main() {
+  setUpAll(() async {
+    await initDependencies();
+  });
+
+  testWidgets('SupportScreen renders hero card, tabs, FAQ search, and topic pills across viewports',
+      (tester) async {
+    for (final size in const [Size(320, 568), Size(390, 844), Size(768, 1024)]) {
+      tester.view.physicalSize = size;
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+
+      await tester.pumpWidget(
+        ProviderScope(
+          child: MaterialApp(
+            theme: AppTheme.light(),
+            home: const SupportScreen(),
+          ),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 300));
+
+      expect(find.text('How can we help you today?'), findsOneWidget);
+      expect(find.text('Help & FAQs'), findsOneWidget);
+      expect(find.text('My Tickets'), findsOneWidget);
+      expect(find.text('Quick Help by Topic'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    }
+
+    // Switch to My Tickets tab as guest
+    await tester.tap(find.text('My Tickets'));
+    await tester.pumpAndSettle();
+    expect(find.text('Sign in to view your tickets'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('ProfileHeaderCard renders full metadata and EditProfileSheet opens all fields',
+      (tester) async {
+    final user = UserModel(
+      id: 'u-prof-1',
+      fullName: 'Uday Sai',
+      email: 'uday@lsdtravels.com',
+      phone: '+919876543211',
+      gender: 'MALE',
+      dateOfBirth: DateTime(2000, 6, 15),
+      isVerified: true,
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        home: Builder(
+          builder: (context) => Scaffold(
+            body: ListView(
+              padding: const EdgeInsets.all(16),
+              children: [
+                ProfileHeaderCard(
+                  user: user,
+                  onEditName: () => showEditProfileSheet(context, user: user),
+                  onSignIn: () {},
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    expect(find.text('Uday Sai'), findsOneWidget);
+    expect(find.text('Male'), findsOneWidget);
+    expect(find.text('15 Jun 2000'), findsOneWidget);
+
+    await tester.tap(find.byIcon(Icons.edit_outlined));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Edit Profile'), findsOneWidget);
+    expect(find.text('Full Name *'), findsOneWidget);
+    expect(find.text('Email Address'), findsOneWidget);
+    expect(find.text('Mobile Number'), findsOneWidget);
+    expect(find.text('Male'), findsAtLeastNWidgets(1));
+    expect(find.text('Female'), findsOneWidget);
+    expect(find.text('Other'), findsOneWidget);
+    expect(find.text('Save Profile'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+}

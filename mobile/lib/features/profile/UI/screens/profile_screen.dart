@@ -10,26 +10,23 @@ import '../../../../core/widgets/motion_widgets.dart';
 import '../../../../core/widgets/show_snack_bar.dart';
 import '../../../authentication/authentication.dart';
 import '../../providers/theme_provider.dart';
+import '../widgets/edit_profile_sheet.dart';
 import '../widgets/profile_widgets.dart';
 
 class ProfileScreen extends ConsumerWidget {
   const ProfileScreen({super.key});
 
-  Future<void> _editName(BuildContext context, WidgetRef ref, String currentName) async {
-    final updatedName = await showModalBottomSheet<String>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Theme.of(context).colorScheme.surface,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      builder: (_) => _EditNameSheet(initialName: currentName),
-    );
+  Future<void> _editProfile(BuildContext context, WidgetRef ref, UserModel? user) async {
+    if (user == null) return;
+    final payload = await showEditProfileSheet(context, user: user);
+    if (payload == null || payload.isEmpty) return;
 
-    if (updatedName != null && updatedName.trim().isNotEmpty) {
-      final ok =
-          await ref.read(authProvider.notifier).updateProfile({'fullName': updatedName.trim()});
-      if (ok) ShowSnackBar.success('Profile updated');
+    final ok = await ref.read(authProvider.notifier).updateProfile(payload);
+    if (ok) {
+      ShowSnackBar.success('Profile updated');
+    } else {
+      final err = ref.read(authProvider).errorMessage;
+      ShowSnackBar.error((err != null && err.isNotEmpty) ? err : 'Failed to update profile');
     }
   }
 
@@ -102,7 +99,7 @@ class ProfileScreen extends ConsumerWidget {
             index: 0,
             child: ProfileHeaderCard(
               user: user,
-              onEditName: () => _editName(context, ref, user?.fullName ?? ''),
+              onEditName: () => _editProfile(context, ref, user),
               onSignIn: () => AppNavigator.push(context, AppRoutes.login),
             ),
           ),
@@ -154,6 +151,13 @@ class ProfileScreen extends ConsumerWidget {
                   const ProfileSectionLabel('Travel & Account'),
                   ProfileMenuGroup(
                     children: [
+                      ProfileMenuTile(
+                        icon: Icons.manage_accounts_outlined,
+                        title: 'Edit Profile',
+                        subtitle: 'Name, phone, email, gender, DOB & photo',
+                        iconTint: neutralTint,
+                        onTap: () => _editProfile(context, ref, user),
+                      ),
                       ProfileMenuTile(
                         icon: Icons.people_outline_rounded,
                         title: 'Saved Travelers',
@@ -222,76 +226,6 @@ class ProfileScreen extends ConsumerWidget {
               ),
             ),
           ],
-        ],
-      ),
-    );
-  }
-}
-
-class _EditNameSheet extends StatefulWidget {
-  const _EditNameSheet({required this.initialName});
-
-  final String initialName;
-
-  @override
-  State<_EditNameSheet> createState() => _EditNameSheetState();
-}
-
-class _EditNameSheetState extends State<_EditNameSheet> {
-  late final TextEditingController _ctrl;
-
-  @override
-  void initState() {
-    super.initState();
-    _ctrl = TextEditingController(text: widget.initialName);
-  }
-
-  @override
-  void dispose() {
-    _ctrl.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return Padding(
-      padding: EdgeInsets.fromLTRB(20, 14, 20, MediaQuery.of(context).viewInsets.bottom + 24),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Center(
-            child: Container(
-              width: 40,
-              height: 4,
-              decoration: BoxDecoration(
-                color: scheme.outlineVariant,
-                borderRadius: BorderRadius.circular(2),
-              ),
-            ),
-          ),
-          const SizedBox(height: 16),
-          Text('Edit Profile Name', style: Theme.of(context).textTheme.titleLarge),
-          const SizedBox(height: 6),
-          Text(
-            'This name will be shown on your bus tickets and account.',
-            style: Theme.of(context).textTheme.bodyMedium,
-          ),
-          const SizedBox(height: 16),
-          TextField(
-            controller: _ctrl,
-            textCapitalization: TextCapitalization.words,
-            decoration: const InputDecoration(
-              labelText: 'Full Name',
-              prefixIcon: Icon(Icons.person_outline_rounded),
-            ),
-          ),
-          const SizedBox(height: 18),
-          AppButton(
-            label: 'Save Changes',
-            onPressed: () => Navigator.pop(context, _ctrl.text),
-          ),
         ],
       ),
     );

@@ -225,7 +225,11 @@ export async function listUserBookings(userId: string, tab?: string) {
   }
   if (tab === 'cancelled') {
     return bookings.filter(
-      (b) => b.status === BookingStatus.CANCELLED || b.status === BookingStatus.FAILED
+      (b) =>
+        b.status === BookingStatus.CANCELLED ||
+        b.status === BookingStatus.FAILED ||
+        b.status === BookingStatus.PARTIALLY_CANCELLED ||
+        (b.status === BookingStatus.PENDING_PAYMENT && b.schedule.departureTime < now)
     );
   }
   return bookings;

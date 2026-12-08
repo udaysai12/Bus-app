@@ -3,12 +3,12 @@ class EnvConfig {
 
   static const String apiBaseUrl = String.fromEnvironment(
     'API_BASE_URL',
-    defaultValue: 'https://5z3nxr3m-4000.inc1.devtunnels.ms/api/v1',
+    defaultValue: 'https://bus-app-8xz6.onrender.com/api/v1',
   );
 
   static const String socketUrl = String.fromEnvironment(
     'SOCKET_URL',
-    defaultValue: 'https://5z3nxr3m-4000.inc1.devtunnels.ms',
+    defaultValue: 'https://bus-app-8xz6.onrender.com',
   );
 
   static const String appName = 'LSD Travels';

@@ -190,7 +190,11 @@ class CheckoutNotifier extends Notifier<CheckoutState> {
         paymentId: payment['id'].toString(),
         outcome: outcome,
       );
-      state = state.copyWith(isSubmitting: false);
+      final bookingStatus = res['bookingStatus']?.toString();
+      final updatedBooking = state.createdBooking == null || bookingStatus == null
+          ? state.createdBooking
+          : <String, dynamic>{...state.createdBooking!, 'status': bookingStatus};
+      state = state.copyWith(isSubmitting: false, createdBooking: updatedBooking);
       return res;
     } catch (e) {
       state = state.copyWith(isSubmitting: false, errorMessage: e.toString());

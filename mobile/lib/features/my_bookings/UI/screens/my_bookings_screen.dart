@@ -23,6 +23,7 @@ class MyBookingsScreen extends ConsumerStatefulWidget {
 
 class _MyBookingsScreenState extends ConsumerState<MyBookingsScreen> {
   int _tabIndex = 0;
+  int _loadSeq = 0;
   List<Map<String, dynamic>> _bookings = [];
   bool _loading = true;
   String? _error;
@@ -37,6 +38,7 @@ class _MyBookingsScreenState extends ConsumerState<MyBookingsScreen> {
   }
 
   Future<void> _load({bool forceRefresh = false}) async {
+    final seq = ++_loadSeq;
     if (!ref.read(authProvider).isAuthenticated) {
       setState(() {
         _loading = false;
@@ -49,6 +51,9 @@ class _MyBookingsScreenState extends ConsumerState<MyBookingsScreen> {
       _error = null;
     });
     try {
+      if (forceRefresh) {
+        await sl<DioClient>().invalidateCachePrefix('bookings_');
+      }
       final tab = _tabs[_tabIndex];
       final res = await sl<DioClient>().get(
         ApiEndpoints.bookings,
@@ -57,13 +62,13 @@ class _MyBookingsScreenState extends ConsumerState<MyBookingsScreen> {
         cacheTtl: const Duration(minutes: 3),
         forceRefresh: forceRefresh,
       );
-      if (!mounted) return;
+      if (!mounted || seq != _loadSeq) return;
       setState(() {
         _bookings = (res['data'] as List<dynamic>? ?? const []).cast<Map<String, dynamic>>();
         _loading = false;
       });
     } catch (e) {
-      if (mounted) {
+      if (mounted && seq == _loadSeq) {
         setState(() {
           _error = e.toString();
           _loading = false;
@@ -114,6 +119,7 @@ class _MyBookingsScreenState extends ConsumerState<MyBookingsScreen> {
                   final active = _tabIndex == idx;
                   return Expanded(
                     child: GestureDetector(
+                      behavior: HitTestBehavior.opaque,
                       onTap: () => _selectTab(idx),
                       child: AnimatedContainer(
                         duration: const Duration(milliseconds: 220),

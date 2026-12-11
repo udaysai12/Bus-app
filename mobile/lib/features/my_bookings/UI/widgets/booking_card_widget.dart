@@ -59,8 +59,25 @@ class BookingCardWidget extends StatelessWidget {
         .toList();
     final allSeatsCancelled = seatMaps.isNotEmpty &&
         seatMaps.every((s) => s['status']?.toString().toUpperCase() == 'CANCELLED');
-    final rawStatus = booking['status']?.toString() ?? '';
-    final status = allSeatsCancelled ? 'CANCELLED' : rawStatus;
+    final rawStatus = booking['status']?.toString().toUpperCase() ?? '';
+    final scheduleStatus = schedule['status']?.toString().toUpperCase() ?? '';
+    final arrivalTime = DateTime.tryParse(schedule['arrivalTime']?.toString() ?? '')?.toLocal();
+    final createdAt = DateTime.tryParse(booking['createdAt']?.toString() ?? '')?.toLocal();
+    final isJourneyCompleted = !allSeatsCancelled &&
+        rawStatus != 'CANCELLED' &&
+        rawStatus != 'FAILED' &&
+        scheduleStatus != 'CANCELLED' &&
+        (rawStatus == 'COMPLETED' ||
+            scheduleStatus == 'COMPLETED' ||
+            ((rawStatus == 'CONFIRMED' || rawStatus == 'PARTIALLY_CANCELLED') &&
+                arrivalTime != null &&
+                dep != null &&
+                createdAt != null &&
+                arrivalTime.isBefore(DateTime.now()) &&
+                createdAt.isBefore(dep)));
+    final status = allSeatsCancelled
+        ? 'CANCELLED'
+        : (isJourneyCompleted ? 'COMPLETED' : rawStatus);
     final statusColor = _statusColor(status);
     final totalAmount = (booking['totalAmount'] as num?)?.toDouble() ?? 0;
     final scheme = Theme.of(context).colorScheme;

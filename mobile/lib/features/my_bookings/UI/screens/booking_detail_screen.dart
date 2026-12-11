@@ -102,7 +102,7 @@ class _BookingDetailScreenState extends ConsumerState<BookingDetailScreen> {
   @override
   Widget build(BuildContext context) {
     final b = widget.booking;
-    final rawStatus = b['status']?.toString() ?? '';
+    final rawStatus = b['status']?.toString().toUpperCase() ?? '';
     final seats = (b['seats'] as List<dynamic>? ?? const []);
     final passengers = (b['passengers'] as List<dynamic>? ?? const []);
     final seatMaps = seats.whereType<Map>().toList();
@@ -110,15 +110,32 @@ class _BookingDetailScreenState extends ConsumerState<BookingDetailScreen> {
         seatMaps.any((m) => m['status']?.toString().toUpperCase() == 'CONFIRMED');
     final allSeatsCancelled = seatMaps.isNotEmpty &&
         seatMaps.every((m) => m['status']?.toString().toUpperCase() == 'CANCELLED');
-    final status = allSeatsCancelled ? 'CANCELLED' : rawStatus;
-    final isPendingPayment = status == 'PENDING_PAYMENT';
-    final canCancel =
-        (status == 'CONFIRMED' || status == 'PARTIALLY_CANCELLED') && hasActiveConfirmedSeats;
     final schedule = b['schedule'] as Map<String, dynamic>? ?? const {};
+    final scheduleStatus = schedule['status']?.toString().toUpperCase() ?? '';
     final route = schedule['route'] as Map<String, dynamic>? ?? const {};
     final origin = (route['originCity'] as Map<String, dynamic>?)?['name'] ?? '';
     final dest = (route['destinationCity'] as Map<String, dynamic>?)?['name'] ?? '';
     final dep = DateTime.tryParse(schedule['departureTime']?.toString() ?? '')?.toLocal();
+    final arrivalTime = DateTime.tryParse(schedule['arrivalTime']?.toString() ?? '')?.toLocal();
+    final createdAt = DateTime.tryParse(b['createdAt']?.toString() ?? '')?.toLocal();
+    final isJourneyCompleted = !allSeatsCancelled &&
+        rawStatus != 'CANCELLED' &&
+        rawStatus != 'FAILED' &&
+        scheduleStatus != 'CANCELLED' &&
+        (rawStatus == 'COMPLETED' ||
+            scheduleStatus == 'COMPLETED' ||
+            ((rawStatus == 'CONFIRMED' || rawStatus == 'PARTIALLY_CANCELLED') &&
+                arrivalTime != null &&
+                dep != null &&
+                createdAt != null &&
+                arrivalTime.isBefore(DateTime.now()) &&
+                createdAt.isBefore(dep)));
+    final status = allSeatsCancelled
+        ? 'CANCELLED'
+        : (isJourneyCompleted ? 'COMPLETED' : rawStatus);
+    final isPendingPayment = status == 'PENDING_PAYMENT';
+    final canCancel =
+        (status == 'CONFIRMED' || status == 'PARTIALLY_CANCELLED') && hasActiveConfirmedSeats;
     final totalAmount = (b['totalAmount'] as num?)?.toDouble() ?? 0;
     final neutralAccent = Theme.of(context).colorScheme.onSurface;
 

@@ -60,7 +60,18 @@ export function createApp() {
   });
   app.use('/api', limiter);
 
-  app.use('/api/docs', swaggerUi.serve, swaggerUi.setup(swaggerSpec));
+  app.use(
+    '/api/docs',
+    swaggerUi.serve,
+    swaggerUi.setup(swaggerSpec, {
+      explorer: true,
+      customSiteTitle: 'LSD Travels API Docs',
+      swaggerOptions: {
+        persistAuthorization: true,
+        displayRequestDuration: true,
+      },
+    })
+  );
   app.get('/api/docs.json', (_req, res) => res.json(swaggerSpec));
 
   app.get('/health', async (_req, res) => {

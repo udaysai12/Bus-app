@@ -213,12 +213,6 @@ export async function listUserBookings(userId: string, tab?: string) {
   const hasAllSeatsCancelled = (b: (typeof bookings)[number]) =>
     b.seats.length > 0 && b.seats.every((s) => s.status === BookingSeatStatus.CANCELLED);
 
-  const normalizeBooking = <T extends (typeof bookings)[number]>(b: T): T =>
-    hasAllSeatsCancelled(b) &&
-    (b.status === BookingStatus.CONFIRMED || b.status === BookingStatus.PARTIALLY_CANCELLED)
-      ? { ...b, status: BookingStatus.CANCELLED }
-      : b;
-
   const isCancelled = (b: (typeof bookings)[number]) =>
     b.status === BookingStatus.CANCELLED ||
     b.status === BookingStatus.FAILED ||
@@ -232,6 +226,22 @@ export async function listUserBookings(userId: string, tab?: string) {
       ((b.status === BookingStatus.CONFIRMED || b.status === BookingStatus.PARTIALLY_CANCELLED) &&
         b.schedule.arrivalTime < now &&
         b.createdAt < b.schedule.departureTime));
+
+  const normalizeBooking = <T extends (typeof bookings)[number]>(b: T): T => {
+    if (
+      hasAllSeatsCancelled(b) &&
+      (b.status === BookingStatus.CONFIRMED || b.status === BookingStatus.PARTIALLY_CANCELLED)
+    ) {
+      return { ...b, status: BookingStatus.CANCELLED };
+    }
+    if (
+      isCompleted(b) &&
+      (b.status === BookingStatus.CONFIRMED || b.status === BookingStatus.PARTIALLY_CANCELLED)
+    ) {
+      return { ...b, status: BookingStatus.COMPLETED };
+    }
+    return b;
+  };
 
   const isUpcoming = (b: (typeof bookings)[number]) =>
     !isCancelled(b) &&

@@ -8,6 +8,8 @@ class SocketService {
   void Function(String event, Map<String, dynamic> data)? _seatHandler;
   void Function(bool connected)? _connectionHandler;
 
+  final Map<String, ({String scheduleId, String action})> _pendingSeatPreviews = {};
+
   bool get isConnected => _socket?.connected == true;
 
   void ensureConnected({String? accessToken}) {
@@ -50,6 +52,7 @@ class SocketService {
         _socket?.emit('schedule:join', _activeScheduleId);
       }
       _bindSeatListeners();
+      _flushPendingSeatPreviews();
     });
 
     _socket?.onReconnect((_) {
@@ -58,6 +61,7 @@ class SocketService {
         _socket?.emit('schedule:join', _activeScheduleId);
       }
       _bindSeatListeners();
+      _flushPendingSeatPreviews();
     });
 
     _socket?.onDisconnect((_) => _connectionHandler?.call(false));
@@ -101,12 +105,39 @@ class SocketService {
     required String action,
     required List<String> seatIds,
   }) {
-    if (!isConnected || scheduleId.isEmpty || seatIds.isEmpty) return;
+    if (scheduleId.isEmpty || seatIds.isEmpty) return;
+    if (!isConnected) {
+      for (final id in seatIds) {
+        _pendingSeatPreviews[id] = (scheduleId: scheduleId, action: action);
+      }
+      if (_socket != null && !isConnected) {
+        _socket?.connect();
+      }
+      return;
+    }
     _socket?.emit('seat:preview', {
       'scheduleId': scheduleId,
       'action': action,
       'seatIds': seatIds,
     });
+  }
+
+  void _flushPendingSeatPreviews() {
+    if (!isConnected || _pendingSeatPreviews.isEmpty) return;
+    final grouped = <String, List<String>>{};
+    for (final entry in _pendingSeatPreviews.entries) {
+      final key = '${entry.value.scheduleId}::${entry.value.action}';
+      grouped.putIfAbsent(key, () => []).add(entry.key);
+    }
+    _pendingSeatPreviews.clear();
+    for (final entry in grouped.entries) {
+      final parts = entry.key.split('::');
+      _socket?.emit('seat:preview', {
+        'scheduleId': parts[0],
+        'action': parts[1],
+        'seatIds': entry.value,
+      });
+    }
   }
 
   void onSeatUpdates(void Function(String event, Map<String, dynamic> data) handler) {
@@ -122,6 +153,7 @@ class SocketService {
   void disconnect() {
     _activeScheduleId = null;
     _seatHandler = null;
+    _pendingSeatPreviews.clear();
     _connectionHandler?.call(false);
     _socket?.dispose();
     _socket = null;

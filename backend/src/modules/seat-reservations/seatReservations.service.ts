@@ -153,37 +153,32 @@ export async function reserveSeats(
     }
 
     // Serialize concurrent reservations on the same schedule at DB row-lock level
-    const lockedSchedule = await tx.$queryRaw<Array<{ id: string; bus_id: string; base_fare: number }>>`
-      SELECT id, bus_id, base_fare FROM bus_schedules WHERE id = ${scheduleId} FOR UPDATE
+    const lockedSchedule = await tx.$queryRaw<
+      Array<{ id: string; base_fare: number; seat_layout_id: string }>
+    >`
+      SELECT bs.id, bs.base_fare, b.seat_layout_id
+      FROM bus_schedules bs
+      JOIN buses b ON b.id = bs.bus_id
+      WHERE bs.id = ${scheduleId}
+      FOR UPDATE OF bs
     `;
     if (lockedSchedule.length === 0) {
       throw new NotFoundError('Bus schedule not found');
     }
 
-    const bus = await tx.bus.findUnique({
-      where: { id: lockedSchedule[0].bus_id },
-      select: { seatLayoutId: true },
-    });
-
-    const validSeats = await tx.seat.findMany({
-      where: { id: { in: uniqueSeatIds }, layoutId: bus?.seatLayoutId },
-    });
-    if (validSeats.length !== uniqueSeatIds.length) {
-      throw new BadRequestError('One or more seats do not belong to this bus layout');
-    }
-
-    // Expire any stale locks and check conflicts in parallel to minimize TX latency
-    await tx.seatReservation.updateMany({
-      where: {
-        scheduleId,
-        seatId: { in: uniqueSeatIds },
-        status: ReservationStatus.ACTIVE,
-        expiresAt: { lte: now },
-      },
-      data: { status: ReservationStatus.EXPIRED },
-    });
-
-    const [confirmed, activeOther, prevUserLocks] = await Promise.all([
+    const [validSeats, , confirmed, activeOther, prevUserLocks] = await Promise.all([
+      tx.seat.findMany({
+        where: { id: { in: uniqueSeatIds }, layoutId: lockedSchedule[0].seat_layout_id },
+      }),
+      tx.seatReservation.updateMany({
+        where: {
+          scheduleId,
+          seatId: { in: uniqueSeatIds },
+          status: ReservationStatus.ACTIVE,
+          expiresAt: { lte: now },
+        },
+        data: { status: ReservationStatus.EXPIRED },
+      }),
       tx.bookingSeat.findMany({
         where: {
           scheduleId,
@@ -207,6 +202,10 @@ export async function reserveSeats(
         select: { id: true, seatId: true },
       }),
     ]);
+
+    if (validSeats.length !== uniqueSeatIds.length) {
+      throw new BadRequestError('One or more seats do not belong to this bus layout');
+    }
 
     if (confirmed.length > 0) {
       throw new ConflictError('One or more selected seats are already booked', 'SEAT_UNAVAILABLE', {

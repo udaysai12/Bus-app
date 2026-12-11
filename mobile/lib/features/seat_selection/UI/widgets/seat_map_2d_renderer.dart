@@ -141,10 +141,10 @@ class _SeatTile extends StatelessWidget {
       borderRadius: BorderRadius.circular(10),
       child: AnimatedScale(
         scale: isSelected ? 1.05 : 1.0,
-        duration: const Duration(milliseconds: 180),
+        duration: const Duration(milliseconds: 80),
         curve: Curves.easeOutCubic,
         child: AnimatedContainer(
-          duration: const Duration(milliseconds: 200),
+          duration: const Duration(milliseconds: 80),
           curve: Curves.easeOutCubic,
           width: isSleeper ? 58 : 48,
           height: isSleeper ? 78 : 48,

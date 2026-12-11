@@ -88,21 +88,14 @@ class SeatSelectionNotifier extends Notifier<SeatSelectionState> {
   final _service = const SeatSelectionService();
 
   Timer? _countdownTimer;
-  Timer? _syncDebounceTimer;
   Future<void>? _inFlightSync;
   bool _syncQueued = false;
   Set<String> _lastSyncedSeatIds = {};
 
   @override
   SeatSelectionState build() {
-    ref.onDispose(_disposeTimers);
+    ref.onDispose(_cancelTimer);
     return const SeatSelectionState();
-  }
-
-  void _disposeTimers() {
-    _cancelTimer();
-    _syncDebounceTimer?.cancel();
-    _syncDebounceTimer = null;
   }
 
   void _cancelTimer() {
@@ -141,13 +134,27 @@ class SeatSelectionNotifier extends Notifier<SeatSelectionState> {
     _countdownTimer = Timer.periodic(const Duration(seconds: 1), (_) => tick());
   }
 
+  Future<void> _connectAndJoinSocket(String scheduleId) async {
+    final token = await sl<SecureStorageService>().getAccessToken();
+    _socket.ensureConnected(accessToken: token);
+    _socket.onConnectionChanged((connected) {
+      state = state.copyWith(isLiveConnected: connected);
+    });
+    _socket.onSeatUpdates((event, payload) {
+      _handleSocketEvent(scheduleId, event, payload);
+    });
+    _socket.joinSchedule(scheduleId);
+  }
+
   Future<void> loadSeats(String scheduleId) async {
-    _disposeTimers();
+    _cancelTimer();
     state = SeatSelectionState(
       isLoading: true,
       scheduleId: scheduleId,
       isLiveConnected: _socket.isConnected,
     );
+    // Start Socket.IO handshake & room join immediately in parallel with seat map fetch.
+    unawaited(_connectAndJoinSocket(scheduleId));
     try {
       final result = await _repo.fetchScheduleSeats(scheduleId);
       final preLockedSeats = result.seats
@@ -181,16 +188,8 @@ class SeatSelectionNotifier extends Notifier<SeatSelectionState> {
       if (restoredExpiry != null && preLockedIds.isNotEmpty) {
         _syncCountdownTimer(restoredExpiry);
       }
-
-      final token = await sl<SecureStorageService>().getAccessToken();
-      _socket.ensureConnected(accessToken: token);
-      _socket.onConnectionChanged((connected) {
-        state = state.copyWith(isLiveConnected: connected);
-      });
-      _socket.onSeatUpdates((event, payload) {
-        _handleSocketEvent(scheduleId, event, payload);
-      });
-      _socket.joinSchedule(scheduleId);
+      // Refresh socket auth in case Dio refreshed the access token during fetchScheduleSeats.
+      unawaited(_connectAndJoinSocket(scheduleId));
     } catch (e) {
       state = state.copyWith(isLoading: false, errorMessage: e.toString());
     }
@@ -315,16 +314,9 @@ class SeatSelectionNotifier extends Notifier<SeatSelectionState> {
         action: isAdding ? 'lock' : 'release',
         seatIds: [seat.id],
       );
-      _scheduleRealtimeSyncDebounced();
+      unawaited(_scheduleRealtimeSync());
     }
     return true;
-  }
-
-  void _scheduleRealtimeSyncDebounced() {
-    _syncDebounceTimer?.cancel();
-    _syncDebounceTimer = Timer(const Duration(milliseconds: 220), () {
-      unawaited(_scheduleRealtimeSync());
-    });
   }
 
   Future<void> _scheduleRealtimeSync() async {
@@ -416,8 +408,6 @@ class SeatSelectionNotifier extends Notifier<SeatSelectionState> {
 
   Future<bool> lockSelectedSeats() async {
     if (state.selectedSeatIds.isEmpty) return false;
-    _syncDebounceTimer?.cancel();
-    _syncDebounceTimer = null;
     if (_inFlightSync != null) {
       await _inFlightSync;
     } else if (!_setsEqual(_lastSyncedSeatIds, state.selectedSeatIds)) {
@@ -457,7 +447,7 @@ class SeatSelectionNotifier extends Notifier<SeatSelectionState> {
   }
 
   Future<void> releaseAndLeave() async {
-    _disposeTimers();
+    _cancelTimer();
     final initialResId = state.reservationId;
     final schId = state.scheduleId;
     final previousSelected = Set<String>.from(state.selectedSeatIds);

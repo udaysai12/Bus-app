@@ -9,7 +9,11 @@ import {
   ForbiddenError,
   NotFoundError,
 } from '../../utils/apiResponse';
-import { emitSeatEvent, getActiveSoftHolds } from '../../realtime/socket';
+import {
+  emitSeatEvent,
+  getActiveSoftHolds,
+  getLatestPreviewAction,
+} from '../../realtime/socket';
 
 export async function getScheduleSeats(scheduleId: string, currentUserId?: string) {
   const schedule = await prisma.busSchedule.findUnique({
@@ -120,7 +124,8 @@ export async function reserveSeats(
     throw new BadRequestError('Select between 1 and 6 seats per reservation');
   }
 
-  const now = new Date();
+  const txStartedAt = Date.now();
+  const now = new Date(txStartedAt);
   const expiresAt = new Date(now.getTime() + env.SEAT_LOCK_TTL_SECONDS * 1000);
 
   const result = await prisma.$transaction(async (tx) => {
@@ -258,16 +263,27 @@ export async function reserveSeats(
   }, { maxWait: 10000, timeout: 25000 });
 
   if (!result.reused) {
-    if (result.releasedSeatIds.length > 0) {
-      emitSeatEvent('seat:released', scheduleId, result.releasedSeatIds, {
+    const safeReleasedIds = result.releasedSeatIds.filter((seatId) => {
+      const latest = getLatestPreviewAction(scheduleId, userId, seatId);
+      return !(latest && latest.action === 'lock' && latest.at > txStartedAt);
+    });
+    const safeLockedIds = uniqueSeatIds.filter((seatId) => {
+      const latest = getLatestPreviewAction(scheduleId, userId, seatId);
+      return !(latest && latest.action === 'release' && latest.at > txStartedAt);
+    });
+
+    if (safeReleasedIds.length > 0) {
+      emitSeatEvent('seat:released', scheduleId, safeReleasedIds, {
         reason: 'REPLACED',
         releasedByUserId: userId,
       });
     }
-    emitSeatEvent('seat:locked', scheduleId, uniqueSeatIds, {
-      expiresAt: result.expiresAt,
-      lockedByUserId: userId,
-    });
+    if (safeLockedIds.length > 0) {
+      emitSeatEvent('seat:locked', scheduleId, safeLockedIds, {
+        expiresAt: result.expiresAt,
+        lockedByUserId: userId,
+      });
+    }
     void redisCache.delByPrefix('search:buses:').catch(() => undefined);
   }
 
@@ -301,6 +317,7 @@ export async function getReservation(reservationId: string, userId: string) {
 }
 
 export async function releaseReservation(reservationId: string, userId: string) {
+  const txStartedAt = Date.now();
   const rows = await prisma.seatReservation.findMany({
     where: { groupId: reservationId },
     select: { id: true, userId: true, scheduleId: true, seatId: true, status: true },
@@ -318,10 +335,16 @@ export async function releaseReservation(reservationId: string, userId: string) 
       where: { id: { in: activeIds } },
       data: { status: ReservationStatus.RELEASED },
     });
-    emitSeatEvent('seat:released', rows[0].scheduleId, releasedSeatIds, {
-      reason: 'USER_RELEASED',
-      releasedByUserId: userId,
+    const safeReleasedIds = releasedSeatIds.filter((seatId) => {
+      const latest = getLatestPreviewAction(rows[0].scheduleId, userId, seatId);
+      return !(latest && latest.action === 'lock' && latest.at > txStartedAt);
     });
+    if (safeReleasedIds.length > 0) {
+      emitSeatEvent('seat:released', rows[0].scheduleId, safeReleasedIds, {
+        reason: 'USER_RELEASED',
+        releasedByUserId: userId,
+      });
+    }
     void redisCache.delByPrefix('search:buses:').catch(() => undefined);
   }
 

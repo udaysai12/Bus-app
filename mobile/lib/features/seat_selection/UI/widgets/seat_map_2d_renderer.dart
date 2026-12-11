@@ -83,6 +83,7 @@ class SeatMap2DRenderer extends SeatLayoutViewport {
                       return const SizedBox(width: 56, height: 64);
                     }
                     return _SeatTile(
+                      key: ValueKey(seat.id),
                       seat: seat,
                       isSelected: selectedSeatIds.contains(seat.id),
                       onTap: () => onSeatTap(seat),
@@ -100,6 +101,7 @@ class SeatMap2DRenderer extends SeatLayoutViewport {
 
 class _SeatTile extends StatelessWidget {
   const _SeatTile({
+    super.key,
     required this.seat,
     required this.isSelected,
     required this.onTap,

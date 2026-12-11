@@ -88,20 +88,30 @@ class SeatSelectionNotifier extends Notifier<SeatSelectionState> {
   final _service = const SeatSelectionService();
 
   Timer? _countdownTimer;
+  Timer? _syncDebounceTimer;
   Future<void>? _inFlightSync;
   bool _syncQueued = false;
   Set<String> _lastSyncedSeatIds = {};
 
   @override
   SeatSelectionState build() {
-    ref.onDispose(_cancelTimer);
+    ref.onDispose(_disposeTimers);
     return const SeatSelectionState();
+  }
+
+  void _disposeTimers() {
+    _cancelTimer();
+    _syncDebounceTimer?.cancel();
+    _syncDebounceTimer = null;
   }
 
   void _cancelTimer() {
     _countdownTimer?.cancel();
     _countdownTimer = null;
   }
+
+  bool _setsEqual(Set<String> a, Set<String> b) =>
+      a.length == b.length && a.containsAll(b);
 
   void _syncCountdownTimer(DateTime? expiresAt) {
     _cancelTimer();
@@ -132,7 +142,7 @@ class SeatSelectionNotifier extends Notifier<SeatSelectionState> {
   }
 
   Future<void> loadSeats(String scheduleId) async {
-    _cancelTimer();
+    _disposeTimers();
     state = SeatSelectionState(
       isLoading: true,
       scheduleId: scheduleId,
@@ -250,6 +260,19 @@ class SeatSelectionNotifier extends Notifier<SeatSelectionState> {
       }
     }
 
+    var changed = clearReservation ||
+        notice != null ||
+        !_setsEqual(nextSelected, state.selectedSeatIds);
+    if (!changed) {
+      for (var i = 0; i < state.seats.length; i++) {
+        if (state.seats[i].availability != updatedSeats[i].availability) {
+          changed = true;
+          break;
+        }
+      }
+    }
+    if (!changed) return;
+
     state = state.copyWith(
       seats: updatedSeats,
       selectedSeatIds: nextSelected,
@@ -292,9 +315,16 @@ class SeatSelectionNotifier extends Notifier<SeatSelectionState> {
         action: isAdding ? 'lock' : 'release',
         seatIds: [seat.id],
       );
-      unawaited(_scheduleRealtimeSync());
+      _scheduleRealtimeSyncDebounced();
     }
     return true;
+  }
+
+  void _scheduleRealtimeSyncDebounced() {
+    _syncDebounceTimer?.cancel();
+    _syncDebounceTimer = Timer(const Duration(milliseconds: 220), () {
+      unawaited(_scheduleRealtimeSync());
+    });
   }
 
   Future<void> _scheduleRealtimeSync() async {
@@ -323,21 +353,35 @@ class SeatSelectionNotifier extends Notifier<SeatSelectionState> {
         final existingId = state.reservationId;
         _lastSyncedSeatIds = {};
         _cancelTimer();
-        state = state.copyWith(clearReservation: true, isSyncingHold: existingId != null);
-        if (existingId != null) {
-          await _repo.releaseReservation(existingId);
+        if (state.reservationId != null || state.remainingSeconds != 0) {
+          state = state.copyWith(clearReservation: true);
         }
-        state = state.copyWith(isSyncingHold: false);
+        if (existingId != null) {
+          try {
+            await _repo.releaseReservation(existingId);
+          } catch (_) {}
+        }
         continue;
       }
 
-      state = state.copyWith(isSyncingHold: true, errorMessage: null);
+      if (_setsEqual(_lastSyncedSeatIds, targetIds) && state.reservationId != null) {
+        continue;
+      }
+
       try {
         final res = await _repo.reserveSeats(
           scheduleId: scheduleId,
           seatIds: targetIds.toList(),
         );
         if (state.scheduleId != scheduleId) continue;
+
+        final selectionSettled = _setsEqual(state.selectedSeatIds, targetIds);
+        if (!selectionSettled) {
+          // Keep newest reservationId so the queued loop can release or replace it cleanly.
+          state = state.copyWith(reservationId: res.reservationId);
+          _syncQueued = true;
+          continue;
+        }
 
         _lastSyncedSeatIds = Set<String>.from(targetIds);
         state = state.copyWith(
@@ -372,8 +416,12 @@ class SeatSelectionNotifier extends Notifier<SeatSelectionState> {
 
   Future<bool> lockSelectedSeats() async {
     if (state.selectedSeatIds.isEmpty) return false;
+    _syncDebounceTimer?.cancel();
+    _syncDebounceTimer = null;
     if (_inFlightSync != null) {
       await _inFlightSync;
+    } else if (!_setsEqual(_lastSyncedSeatIds, state.selectedSeatIds)) {
+      await _scheduleRealtimeSync();
     }
 
     final currentIds = state.selectedSeatIds;
@@ -409,7 +457,7 @@ class SeatSelectionNotifier extends Notifier<SeatSelectionState> {
   }
 
   Future<void> releaseAndLeave() async {
-    _cancelTimer();
+    _disposeTimers();
     final initialResId = state.reservationId;
     final schId = state.scheduleId;
     final previousSelected = Set<String>.from(state.selectedSeatIds);

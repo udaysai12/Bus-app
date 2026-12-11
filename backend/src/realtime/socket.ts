@@ -10,9 +10,50 @@ interface SoftHoldEntry {
   expiresAt: number;
 }
 
+interface PreviewActionEntry {
+  action: 'lock' | 'release';
+  at: number;
+}
+
 const SOFT_HOLD_TTL_MS = 15_000;
+const PREVIEW_HISTORY_TTL_MS = 30_000;
 let io: Server | null = null;
 const liveSoftHolds = new Map<string, Map<string, SoftHoldEntry>>();
+const recentPreviewActions = new Map<string, PreviewActionEntry>();
+
+function previewActionKey(scheduleId: string, userId: string, seatId: string): string {
+  return `${scheduleId}:${userId}:${seatId}`;
+}
+
+function recordPreviewAction(
+  scheduleId: string,
+  userId: string,
+  seatId: string,
+  action: 'lock' | 'release',
+  at: number
+): void {
+  recentPreviewActions.set(previewActionKey(scheduleId, userId, seatId), { action, at });
+  for (const [k, entry] of recentPreviewActions.entries()) {
+    if (at - entry.at > PREVIEW_HISTORY_TTL_MS) {
+      recentPreviewActions.delete(k);
+    }
+  }
+}
+
+export function getLatestPreviewAction(
+  scheduleId: string,
+  userId: string,
+  seatId: string
+): PreviewActionEntry | undefined {
+  const key = previewActionKey(scheduleId, userId, seatId);
+  const entry = recentPreviewActions.get(key);
+  if (!entry) return undefined;
+  if (Date.now() - entry.at > PREVIEW_HISTORY_TTL_MS) {
+    recentPreviewActions.delete(key);
+    return undefined;
+  }
+  return entry;
+}
 
 function pruneExpiredSoftHolds(scheduleId: string, now = Date.now()): Map<string, SoftHoldEntry> | undefined {
   const scheduleHolds = liveSoftHolds.get(scheduleId);
@@ -172,6 +213,7 @@ export function initSocket(server: HttpServer): Server {
               continue;
             }
             scheduleHolds.set(seatId, { userId, socketId: socket.id, expiresAt });
+            recordPreviewAction(scheduleId, userId, seatId, 'lock', now);
             grantedIds.push(seatId);
           }
           if (scheduleHolds.size > 0) {
@@ -203,8 +245,11 @@ export function initSocket(server: HttpServer): Server {
           const releasedIds: string[] = [];
           for (const seatId of seatIds) {
             const existing = scheduleHolds.get(seatId);
+            recordPreviewAction(scheduleId, userId, seatId, 'release', now);
             if (existing && existing.userId === userId) {
               scheduleHolds.delete(seatId);
+              releasedIds.push(seatId);
+            } else if (!existing) {
               releasedIds.push(seatId);
             }
           }

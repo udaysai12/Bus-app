@@ -96,6 +96,19 @@ class SocketService {
     _socket?.emit('schedule:leave', scheduleId);
   }
 
+  void emitSeatPreview({
+    required String scheduleId,
+    required String action,
+    required List<String> seatIds,
+  }) {
+    if (!isConnected || scheduleId.isEmpty || seatIds.isEmpty) return;
+    _socket?.emit('seat:preview', {
+      'scheduleId': scheduleId,
+      'action': action,
+      'seatIds': seatIds,
+    });
+  }
+
   void onSeatUpdates(void Function(String event, Map<String, dynamic> data) handler) {
     _seatHandler = handler;
     _bindSeatListeners();

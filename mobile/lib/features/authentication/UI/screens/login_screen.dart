@@ -24,12 +24,16 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   final _formKey = GlobalKey<FormState>();
   final _identifierCtrl = TextEditingController();
   final _passwordCtrl = TextEditingController();
+  final _identifierFocus = FocusNode();
+  final _passwordFocus = FocusNode();
   bool _obscure = true;
   bool _useOtp = false;
   bool _rememberMe = true;
 
   @override
   void dispose() {
+    _identifierFocus.dispose();
+    _passwordFocus.dispose();
     _identifierCtrl.dispose();
     _passwordCtrl.dispose();
     super.dispose();
@@ -53,11 +57,15 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
         if (devOtp != null) {
           ShowSnackBar.info('Dev Mock OTP: $devOtp');
         }
-        AppNavigator.push(context, AppRoutes.otp, extra: {
+        final verified = await AppNavigator.push<bool>(context, AppRoutes.otp, extra: {
           'target': identifier,
           'purpose': 'LOGIN',
           'devOtp': devOtp,
         });
+        if (!mounted) return;
+        if (verified == true) {
+          AppNavigator.completeAuth(context);
+        }
       } catch (e) {
         ShowSnackBar.error(e.toString());
       }
@@ -83,7 +91,6 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
     return CommonScaffold(
-      resizeToAvoidBottomInset: false,
       backgroundColor: isDark ? AppColors.darkBackground : Colors.white,
       body: SafeArea(
         child: SingleChildScrollView(
@@ -136,6 +143,15 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                         AuthPillField(
                           label: _useOtp ? 'Mobile or Email' : 'Email or Mobile',
                           controller: _identifierCtrl,
+                          focusNode: _identifierFocus,
+                          textInputAction: _useOtp ? TextInputAction.done : TextInputAction.next,
+                          onFieldSubmitted: (_) {
+                            if (_useOtp) {
+                              _submit();
+                            } else {
+                              _passwordFocus.requestFocus();
+                            }
+                          },
                           hintText: 'name@email.com or 9876543210',
                           prefixWidget: AppValidators.looksLikePhone(_identifierCtrl.text)
                               ? CountryCodePrefix(
@@ -184,6 +200,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                                       AuthPillField(
                                         label: 'Password',
                                         controller: _passwordCtrl,
+                                        focusNode: _passwordFocus,
+                                        keyboardType: TextInputType.visiblePassword,
+                                        textInputAction: TextInputAction.done,
+                                        onFieldSubmitted: (_) => _submit(),
                                         hintText: 'Enter your password',
                                         obscureText: _obscure,
                                         suffixIcon: IconButton(
@@ -270,7 +290,14 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                               style: Theme.of(context).textTheme.bodyMedium,
                             ),
                             TextButton(
-                              onPressed: () => AppNavigator.push(context, AppRoutes.register),
+                              onPressed: () async {
+                                final registered =
+                                    await AppNavigator.push<bool>(context, AppRoutes.register);
+                                if (!context.mounted) return;
+                                if (registered == true) {
+                                  AppNavigator.completeAuth(context);
+                                }
+                              },
                               child: const Text(
                                 'Sign up',
                                 style: TextStyle(
@@ -281,7 +308,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                             ),
                           ],
                         ),
-                        const KeyboardInsetSpacer(closedHeight: 28, openExtra: 20),
+                        const SizedBox(height: 28),
                       ],
                     ),
                   ),

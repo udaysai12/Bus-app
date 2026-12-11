@@ -25,6 +25,7 @@ import 'package:lsd_travels/features/profile/UI/screens/profile_screen.dart';
 import 'package:lsd_travels/features/profile/UI/screens/saved_passengers_screen.dart';
 import 'package:lsd_travels/features/search/UI/screens/bus_details_screen.dart';
 import 'package:lsd_travels/features/search/UI/screens/search_results_screen.dart';
+import 'package:lsd_travels/features/search/UI/widgets/bus_details_widgets.dart';
 import 'package:lsd_travels/features/search/models/bus_schedule_model.dart';
 import 'package:lsd_travels/features/seat_selection/UI/screens/seat_selection_screen.dart';
 import 'package:lsd_travels/features/support/UI/screens/legal_screen.dart';
@@ -168,4 +169,29 @@ void main() {
       }
     });
   }
+
+  testWidgets('BusDetailsScreen keeps bus visual showcase visible on mini 320x568 screens',
+      (tester) async {
+    tester.view.physicalSize = const Size(320, 568);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+
+    await tester.pumpWidget(
+      ProviderScope(
+        child: MaterialApp(
+          theme: AppTheme.light(),
+          home: BusDetailsScreen(schedule: sampleSchedule),
+        ),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 350));
+
+    final heroRect = tester.getRect(find.byType(BusHeroShowcaseCard));
+    expect(heroRect.width, greaterThan(200));
+    expect(heroRect.top, greaterThanOrEqualTo(0));
+    expect(find.text(sampleSchedule.busName), findsOneWidget);
+    final nameRect = tester.getRect(find.text(sampleSchedule.busName));
+    expect(nameRect.bottom, lessThanOrEqualTo(568));
+    expect(tester.takeException(), isNull);
+  });
 }

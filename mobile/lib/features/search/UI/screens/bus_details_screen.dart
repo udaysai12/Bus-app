@@ -157,12 +157,17 @@ class BusDetailsScreen extends StatelessWidget {
                           'Starts at',
                           style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant),
                         ),
-                        Text(
-                          AppFormatters.currency(schedule.startingFare),
-                          style: const TextStyle(
-                            fontSize: 21,
-                            fontWeight: FontWeight.w800,
-                            color: AppColors.accentRed,
+                        FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: Alignment.centerLeft,
+                          child: Text(
+                            AppFormatters.currency(schedule.startingFare),
+                            maxLines: 1,
+                            style: const TextStyle(
+                              fontSize: 21,
+                              fontWeight: FontWeight.w800,
+                              color: AppColors.accentRed,
+                            ),
                           ),
                         ),
                       ],

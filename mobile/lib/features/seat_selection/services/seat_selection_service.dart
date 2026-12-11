@@ -59,11 +59,17 @@ class SeatSelectionService {
         );
       }
       if (event == 'seat:locked') {
-        final isMine = lockedByUserId != null && currentUserId != null
+        final isSelfEvent = lockedByUserId != null && currentUserId != null
             ? lockedByUserId == currentUserId
             : mySelectedIds.contains(seat.id);
+        if (isSelfEvent && !mySelectedIds.contains(seat.id)) {
+          return seat.copyWith(
+            availability: SeatAvailability.available,
+            clearLockedUntil: true,
+          );
+        }
         return seat.copyWith(
-          availability: isMine ? SeatAvailability.lockedByMe : SeatAvailability.lockedByOther,
+          availability: isSelfEvent ? SeatAvailability.lockedByMe : SeatAvailability.lockedByOther,
           lockedUntil: expiresAt ?? seat.lockedUntil,
         );
       }

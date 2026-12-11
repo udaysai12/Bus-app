@@ -22,11 +22,19 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
   final _emailCtrl = TextEditingController();
   final _phoneCtrl = TextEditingController();
   final _passwordCtrl = TextEditingController();
+  final _nameFocus = FocusNode();
+  final _emailFocus = FocusNode();
+  final _phoneFocus = FocusNode();
+  final _passwordFocus = FocusNode();
   bool _obscure = true;
   bool _rememberMe = true;
 
   @override
   void dispose() {
+    _nameFocus.dispose();
+    _emailFocus.dispose();
+    _phoneFocus.dispose();
+    _passwordFocus.dispose();
     _nameCtrl.dispose();
     _emailCtrl.dispose();
     _phoneCtrl.dispose();
@@ -57,7 +65,6 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
     return CommonScaffold(
-      resizeToAvoidBottomInset: false,
       backgroundColor: isDark ? AppColors.darkBackground : Colors.white,
       body: SafeArea(
         child: SingleChildScrollView(
@@ -103,6 +110,9 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                         AuthPillField(
                           label: 'Name',
                           controller: _nameCtrl,
+                          focusNode: _nameFocus,
+                          textInputAction: TextInputAction.next,
+                          onFieldSubmitted: (_) => _emailFocus.requestFocus(),
                           hintText: 'Enter your name',
                           validator: (v) => AppValidators.requiredField(v, 'Name'),
                         ),
@@ -110,15 +120,21 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                         AuthPillField(
                           label: 'Email',
                           controller: _emailCtrl,
+                          focusNode: _emailFocus,
                           hintText: 'Enter your email',
                           keyboardType: TextInputType.emailAddress,
+                          textInputAction: TextInputAction.next,
+                          onFieldSubmitted: (_) => _phoneFocus.requestFocus(),
                           validator: AppValidators.email,
                         ),
                         const SizedBox(height: 14),
                         AuthPillField(
                           label: 'Mobile Number',
                           controller: _phoneCtrl,
+                          focusNode: _phoneFocus,
                           hintText: '9876543210',
+                          textInputAction: TextInputAction.next,
+                          onFieldSubmitted: (_) => _passwordFocus.requestFocus(),
                           prefixWidget: CountryCodePrefix(
                             onTap: () {
                               if (!_phoneCtrl.text.trim().startsWith('+')) {
@@ -135,7 +151,11 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                         AuthPillField(
                           label: 'Password',
                           controller: _passwordCtrl,
+                          focusNode: _passwordFocus,
                           hintText: 'Enter your password',
+                          keyboardType: TextInputType.visiblePassword,
+                          textInputAction: TextInputAction.done,
+                          onFieldSubmitted: (_) => _submit(),
                           obscureText: _obscure,
                           suffixIcon: IconButton(
                             icon: Icon(
@@ -208,7 +228,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                             ),
                           ],
                         ),
-                        const KeyboardInsetSpacer(closedHeight: 28, openExtra: 20),
+                        const SizedBox(height: 28),
                       ],
                     ),
                   ),

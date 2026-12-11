@@ -124,7 +124,6 @@ class _OtpScreenState extends ConsumerState<OtpScreen> {
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
     return CommonScaffold(
-      resizeToAvoidBottomInset: false,
       backgroundColor: isDark ? AppColors.darkBackground : Colors.white,
       body: SafeArea(
         child: SingleChildScrollView(
@@ -177,7 +176,7 @@ class _OtpScreenState extends ConsumerState<OtpScreen> {
                           ),
                         ),
                 ),
-                const KeyboardInsetSpacer(closedHeight: 20, openExtra: 20),
+                const SizedBox(height: 24),
               ],
             ),
           ),

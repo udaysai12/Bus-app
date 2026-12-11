@@ -132,64 +132,14 @@ class _SearchCardWidgetState extends ConsumerState<SearchCardWidget> {
             ],
           ),
           const SizedBox(height: 12),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-            decoration: BoxDecoration(
-              color: fieldBg,
-              borderRadius: BorderRadius.circular(16),
-            ),
-            child: Wrap(
-              alignment: WrapAlignment.spaceBetween,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                InkWell(
-                  onTap: () => _pickDate(context, trip.journeyDate),
-                  borderRadius: BorderRadius.circular(10),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const Icon(Icons.calendar_today_outlined,
-                          size: 18, color: AppColors.accentRed),
-                      const SizedBox(width: 10),
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'JOURNEY DATE',
-                            style: Theme.of(context)
-                                .textTheme
-                                .bodyMedium
-                                ?.copyWith(fontSize: 10.5, fontWeight: FontWeight.w600),
-                          ),
-                          Text(
-                            trip.journeyDate.formattedDayDate,
-                            style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14.5),
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
-                ),
-                Wrap(
-                  spacing: 6,
-                  children: [
-                    ChoiceChip(
-                      label: const Text('Today'),
-                      selected: trip.journeyDate == today,
-                      onSelected: (_) => ref.read(tripQueryProvider.notifier).setJourneyDate(today),
-                    ),
-                    ChoiceChip(
-                      label: const Text('Tomorrow'),
-                      selected: trip.journeyDate == tomorrow,
-                      onSelected: (_) =>
-                          ref.read(tripQueryProvider.notifier).setJourneyDate(tomorrow),
-                    ),
-                  ],
-                ),
-              ],
-            ),
+          _JourneyDateBar(
+            journeyDate: trip.journeyDate,
+            today: today,
+            tomorrow: tomorrow,
+            fieldBg: fieldBg,
+            onPickDate: () => _pickDate(context, trip.journeyDate),
+            onSelectToday: () => ref.read(tripQueryProvider.notifier).setJourneyDate(today),
+            onSelectTomorrow: () => ref.read(tripQueryProvider.notifier).setJourneyDate(tomorrow),
           ),
           const SizedBox(height: 16),
           AppButton(
@@ -198,6 +148,186 @@ class _SearchCardWidgetState extends ConsumerState<SearchCardWidget> {
             onPressed: () => _searchBuses(context),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _JourneyDateBar extends StatelessWidget {
+  const _JourneyDateBar({
+    required this.journeyDate,
+    required this.today,
+    required this.tomorrow,
+    required this.fieldBg,
+    required this.onPickDate,
+    required this.onSelectToday,
+    required this.onSelectTomorrow,
+  });
+
+  final DateTime journeyDate;
+  final DateTime today;
+  final DateTime tomorrow;
+  final Color fieldBg;
+  final VoidCallback onPickDate;
+  final VoidCallback onSelectToday;
+  final VoidCallback onSelectTomorrow;
+
+  @override
+  Widget build(BuildContext context) {
+    final textScale = MediaQuery.textScalerOf(context).scale(14) / 14;
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: BoxDecoration(
+        color: fieldBg,
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final isCompact = constraints.maxWidth < 305 || textScale > 1.15;
+
+          final datePickerTile = InkWell(
+            onTap: onPickDate,
+            borderRadius: BorderRadius.circular(10),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 2),
+              child: Row(
+                children: [
+                  const Icon(
+                    Icons.calendar_today_outlined,
+                    size: 18,
+                    color: AppColors.accentRed,
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          'JOURNEY DATE',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: Theme.of(context)
+                              .textTheme
+                              .bodyMedium
+                              ?.copyWith(fontSize: 10.5, fontWeight: FontWeight.w600),
+                        ),
+                        Text(
+                          journeyDate.formattedDayDate,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14.5),
+                        ),
+                      ],
+                    ),
+                  ),
+                  if (isCompact)
+                    const Icon(
+                      Icons.expand_more_rounded,
+                      size: 18,
+                      color: AppColors.secondaryText,
+                    ),
+                ],
+              ),
+            ),
+          );
+
+          final todayChip = _DateQuickChip(
+            label: 'Today',
+            selected: journeyDate == today,
+            onTap: onSelectToday,
+          );
+          final tomorrowChip = _DateQuickChip(
+            label: 'Tomorrow',
+            selected: journeyDate == tomorrow,
+            onTap: onSelectTomorrow,
+          );
+
+          if (isCompact) {
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                datePickerTile,
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    Expanded(child: todayChip),
+                    const SizedBox(width: 8),
+                    Expanded(child: tomorrowChip),
+                  ],
+                ),
+              ],
+            );
+          }
+
+          return Row(
+            children: [
+              Expanded(child: datePickerTile),
+              const SizedBox(width: 10),
+              todayChip,
+              const SizedBox(width: 6),
+              tomorrowChip,
+            ],
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _DateQuickChip extends StatelessWidget {
+  const _DateQuickChip({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final bgColor = selected
+        ? AppColors.accentRed.withValues(alpha: isDark ? 0.24 : 0.12)
+        : (isDark ? AppColors.darkCard : Colors.white);
+    final borderColor = selected
+        ? AppColors.accentRed
+        : (isDark ? AppColors.darkBorder : AppColors.border);
+    final textColor = selected
+        ? AppColors.accentRed
+        : (isDark ? Colors.white : AppColors.primaryCharcoal);
+
+    return Material(
+      color: bgColor,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(20),
+        side: BorderSide(color: borderColor),
+      ),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(20),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          child: Center(
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                label,
+                maxLines: 1,
+                style: TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
+                  color: textColor,
+                ),
+              ),
+            ),
+          ),
+        ),
       ),
     );
   }

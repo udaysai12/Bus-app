@@ -287,6 +287,11 @@ class SeatSelectionNotifier extends Notifier<SeatSelectionState> {
     );
 
     if (ref.read(authProvider).isAuthenticated) {
+      _socket.emitSeatPreview(
+        scheduleId: state.scheduleId,
+        action: isAdding ? 'lock' : 'release',
+        seatIds: [seat.id],
+      );
       unawaited(_scheduleRealtimeSync());
     }
     return true;
@@ -344,6 +349,11 @@ class SeatSelectionNotifier extends Notifier<SeatSelectionState> {
       } catch (e) {
         if (state.scheduleId != scheduleId) continue;
         _syncQueued = false;
+        _socket.emitSeatPreview(
+          scheduleId: scheduleId,
+          action: 'release',
+          seatIds: targetIds.toList(),
+        );
         state = state.copyWith(
           isSyncingHold: false,
           liveNotice: e.toString(),
@@ -400,8 +410,9 @@ class SeatSelectionNotifier extends Notifier<SeatSelectionState> {
 
   Future<void> releaseAndLeave() async {
     _cancelTimer();
-    final resId = state.reservationId;
+    final initialResId = state.reservationId;
     final schId = state.scheduleId;
+    final previousSelected = Set<String>.from(state.selectedSeatIds);
     _lastSyncedSeatIds = {};
     state = state.copyWith(
       selectedSeatIds: const {},
@@ -409,8 +420,21 @@ class SeatSelectionNotifier extends Notifier<SeatSelectionState> {
       clearLiveNotice: true,
     );
     if (schId.isNotEmpty) {
+      if (previousSelected.isNotEmpty) {
+        _socket.emitSeatPreview(
+          scheduleId: schId,
+          action: 'release',
+          seatIds: previousSelected.toList(),
+        );
+      }
       _socket.leaveSchedule(schId);
     }
+    if (_inFlightSync != null) {
+      try {
+        await _inFlightSync;
+      } catch (_) {}
+    }
+    final resId = state.reservationId ?? initialResId;
     if (resId != null) {
       await _repo.releaseReservation(resId);
     }

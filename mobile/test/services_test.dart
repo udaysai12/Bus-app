@@ -75,6 +75,17 @@ void main() {
         mySelectedIds: selected,
       );
       expect(released[0].availability, SeatAvailability.available);
+
+      // Ignore stale self seat:locked echo after quick local deselect.
+      final deselectedEcho = service.applySocketUpdate(
+        released,
+        event: 'seat:locked',
+        affectedSeatIds: ['seat-0'],
+        mySelectedIds: const <String>{},
+        lockedByUserId: 'me-user',
+        currentUserId: 'me-user',
+      );
+      expect(deselectedEcho[0].availability, SeatAvailability.available);
     });
 
     test('DateTime.normalize resets time to midnight and validators check inputs', () {

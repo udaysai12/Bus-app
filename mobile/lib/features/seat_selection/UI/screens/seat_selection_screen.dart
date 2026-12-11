@@ -116,61 +116,55 @@ class _SeatSelectionScreenState extends ConsumerState<SeatSelectionScreen> {
                             onSelectionChanged: (val) => notifier.setDeck(val.first),
                           ),
                         ),
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(16, 10, 16, 4),
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            _LiveStatusPill(
-                              connected: state.isLiveConnected,
-                              syncing: state.isSyncingHold,
-                            ),
-                            if (state.remainingSeconds > 0 && selectedSeats.isNotEmpty)
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 10,
-                                  vertical: 4,
-                                ),
-                                decoration: BoxDecoration(
+                      if (state.remainingSeconds > 0 && selectedSeats.isNotEmpty)
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(16, 10, 16, 2),
+                          child: Align(
+                            alignment: Alignment.center,
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 4,
+                              ),
+                              decoration: BoxDecoration(
+                                color: (holdExpiringSoon
+                                        ? AppColors.accentRed
+                                        : AppColors.primaryCharcoal)
+                                    .withValues(alpha: 0.1),
+                                borderRadius: BorderRadius.circular(999),
+                                border: Border.all(
                                   color: (holdExpiringSoon
                                           ? AppColors.accentRed
                                           : AppColors.primaryCharcoal)
-                                      .withValues(alpha: 0.1),
-                                  borderRadius: BorderRadius.circular(999),
-                                  border: Border.all(
-                                    color: (holdExpiringSoon
-                                            ? AppColors.accentRed
-                                            : AppColors.primaryCharcoal)
-                                        .withValues(alpha: 0.3),
-                                  ),
+                                      .withValues(alpha: 0.3),
                                 ),
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Icon(
-                                      Icons.timer_outlined,
-                                      size: 14,
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(
+                                    Icons.timer_outlined,
+                                    size: 14,
+                                    color: holdExpiringSoon
+                                        ? AppColors.accentRed
+                                        : AppColors.primaryCharcoal,
+                                  ),
+                                  const SizedBox(width: 4),
+                                  Text(
+                                    'Hold ${_formatHoldTimer(state.remainingSeconds)}',
+                                    style: TextStyle(
+                                      fontSize: 11.5,
+                                      fontWeight: FontWeight.w700,
                                       color: holdExpiringSoon
                                           ? AppColors.accentRed
                                           : AppColors.primaryCharcoal,
                                     ),
-                                    const SizedBox(width: 4),
-                                    Text(
-                                      'Hold ${_formatHoldTimer(state.remainingSeconds)}',
-                                      style: TextStyle(
-                                        fontSize: 11.5,
-                                        fontWeight: FontWeight.w700,
-                                        color: holdExpiringSoon
-                                            ? AppColors.accentRed
-                                            : AppColors.primaryCharcoal,
-                                      ),
-                                    ),
-                                  ],
-                                ),
+                                  ),
+                                ],
                               ),
-                          ],
+                            ),
+                          ),
                         ),
-                      ),
                       const Padding(
                         padding: EdgeInsets.symmetric(horizontal: 16, vertical: 8),
                         child: SeatLegendBar(),
@@ -249,54 +243,6 @@ class _SeatSelectionScreenState extends ConsumerState<SeatSelectionScreen> {
                       ),
                     ],
                   ),
-      ),
-    );
-  }
-}
-
-class _LiveStatusPill extends StatelessWidget {
-  const _LiveStatusPill({required this.connected, required this.syncing});
-
-  final bool connected;
-  final bool syncing;
-
-  @override
-  Widget build(BuildContext context) {
-    final color = syncing
-        ? AppColors.warning
-        : connected
-            ? AppColors.success
-            : AppColors.secondaryText;
-    final label = syncing
-        ? 'Syncing seat hold...'
-        : connected
-            ? 'Live seat updates'
-            : 'Connecting live sync...';
-
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.1),
-        borderRadius: BorderRadius.circular(999),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Container(
-            width: 7,
-            height: 7,
-            decoration: BoxDecoration(color: color, shape: BoxShape.circle),
-          ),
-          const SizedBox(width: 6),
-          Text(
-            label,
-            style: TextStyle(
-              fontSize: 11.5,
-              fontWeight: FontWeight.w600,
-              color: color,
-            ),
-          ),
-        ],
       ),
     );
   }

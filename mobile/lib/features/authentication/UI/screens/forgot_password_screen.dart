@@ -88,7 +88,6 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
     return CommonScaffold(
-      resizeToAvoidBottomInset: false,
       backgroundColor: isDark ? AppColors.darkBackground : Colors.white,
       body: SafeArea(
         child: SingleChildScrollView(
@@ -154,6 +153,9 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
                           label: 'New Password',
                           controller: _newPassCtrl,
                           hintText: 'Enter new password',
+                          keyboardType: TextInputType.visiblePassword,
+                          textInputAction: TextInputAction.done,
+                          onFieldSubmitted: (_) => _resetPassword(),
                           obscureText: true,
                         ),
                       ],
@@ -163,7 +165,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
                         isLoading: _loading,
                         onPressed: _otpSent ? _resetPassword : _sendOtp,
                       ),
-                      const KeyboardInsetSpacer(closedHeight: 28, openExtra: 20),
+                      const SizedBox(height: 28),
                     ],
                   ),
                 ),

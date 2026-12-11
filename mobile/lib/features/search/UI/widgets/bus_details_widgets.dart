@@ -98,20 +98,48 @@ class BusHeroShowcaseCard extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 10),
-          SizedBox(
-            width: double.infinity,
-            height: 270,
-            child: ClipRect(
-              child: Transform.scale(
-                scale: 1.28,
-                child: Lottie.asset(
-                  'assets/animations/bus.json',
-                  fit: BoxFit.contain,
-                  repeat: true,
-                  errorBuilder: (_, __, ___) => const Center(child: CoachIllustration(height: 180)),
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final screenHeight = MediaQuery.sizeOf(context).height;
+              final isCompact = constraints.maxWidth < 300 || screenHeight < 680;
+              final mediaHeight = isCompact
+                  ? (constraints.maxWidth * 0.56).clamp(150.0, 200.0)
+                  : 245.0;
+              final fallbackCoach = Center(
+                child: CoachIllustration(
+                  height: (mediaHeight * 0.72).clamp(115.0, 175.0),
                 ),
-              ),
-            ),
+              );
+
+              return SizedBox(
+                width: constraints.maxWidth,
+                height: mediaHeight,
+                child: ClipRect(
+                  child: Transform.scale(
+                    scale: isCompact ? 1.0 : 1.15,
+                    child: Center(
+                      child: FittedBox(
+                        fit: BoxFit.contain,
+                        child: SizedBox(
+                          width: constraints.maxWidth,
+                          height: mediaHeight,
+                          child: Lottie.asset(
+                            'assets/animations/bus.json',
+                            fit: BoxFit.contain,
+                            repeat: true,
+                            frameBuilder: (context, child, composition) {
+                              if (composition == null) return fallbackCoach;
+                              return child;
+                            },
+                            errorBuilder: (_, __, ___) => fallbackCoach,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              );
+            },
           ),
           const SizedBox(height: 14),
           Text(
@@ -219,6 +247,8 @@ class BusScheduleTimelineCard extends StatelessWidget {
                 ),
                 Text(
                   schedule.departureTime.formattedDayDate,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 11.5),
                 ),
               ],
@@ -297,6 +327,8 @@ class BusScheduleTimelineCard extends StatelessWidget {
                 ),
                 Text(
                   schedule.arrivalTime.formattedDayDate,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 11.5),
                 ),
               ],

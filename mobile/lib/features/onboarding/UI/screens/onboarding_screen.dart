@@ -50,7 +50,11 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   Future<void> _openRegister() async {
     await sl<LocalStorageService>().setOnboardingDone();
     if (!mounted) return;
-    AppNavigator.push(context, AppRoutes.register);
+    final registered = await AppNavigator.push<bool>(context, AppRoutes.register);
+    if (!mounted) return;
+    if (registered == true) {
+      AppNavigator.resetRoot(context, AppRoutes.home);
+    }
   }
 
   void _nextSlide() {

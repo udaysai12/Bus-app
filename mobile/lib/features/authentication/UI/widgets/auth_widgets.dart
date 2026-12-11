@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../../../../core/theme/app_colors.dart';
@@ -119,7 +120,7 @@ class CountryCodePrefix extends StatelessWidget {
   }
 }
 
-class AuthPillField extends StatelessWidget {
+class AuthPillField extends StatefulWidget {
   const AuthPillField({
     super.key,
     required this.label,
@@ -128,6 +129,10 @@ class AuthPillField extends StatelessWidget {
     this.helperText,
     this.obscureText = false,
     this.keyboardType,
+    this.textInputAction,
+    this.focusNode,
+    this.onFieldSubmitted,
+    this.scrollPadding = const EdgeInsets.fromLTRB(20, 20, 20, 120),
     this.prefixWidget,
     this.suffixIcon,
     this.onChanged,
@@ -140,10 +145,86 @@ class AuthPillField extends StatelessWidget {
   final String? helperText;
   final bool obscureText;
   final TextInputType? keyboardType;
+  final TextInputAction? textInputAction;
+  final FocusNode? focusNode;
+  final ValueChanged<String>? onFieldSubmitted;
+  final EdgeInsets scrollPadding;
   final Widget? prefixWidget;
   final Widget? suffixIcon;
   final ValueChanged<String>? onChanged;
   final String? Function(String?)? validator;
+
+  @override
+  State<AuthPillField> createState() => _AuthPillFieldState();
+}
+
+class _AuthPillFieldState extends State<AuthPillField> {
+  final _fieldKey = GlobalKey();
+  FocusNode? _ownedFocusNode;
+  final List<Timer> _scrollTimers = <Timer>[];
+
+  FocusNode get _effectiveFocusNode =>
+      widget.focusNode ?? (_ownedFocusNode ??= FocusNode());
+
+  @override
+  void initState() {
+    super.initState();
+    _effectiveFocusNode.addListener(_handleFocusChange);
+  }
+
+  @override
+  void didUpdateWidget(covariant AuthPillField oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.focusNode != widget.focusNode) {
+      final oldNode = oldWidget.focusNode ?? _ownedFocusNode;
+      oldNode?.removeListener(_handleFocusChange);
+      if (widget.focusNode != null) {
+        _ownedFocusNode?.dispose();
+        _ownedFocusNode = null;
+      }
+      _effectiveFocusNode.addListener(_handleFocusChange);
+    }
+  }
+
+  void _cancelTimers() {
+    for (final t in _scrollTimers) {
+      t.cancel();
+    }
+    _scrollTimers.clear();
+  }
+
+  void _handleFocusChange() {
+    _cancelTimers();
+    if (!_effectiveFocusNode.hasFocus) return;
+    // Re-check visibility as the Android/iOS soft keyboard animates open.
+    for (final delayMs in const [80, 260, 420]) {
+      _scrollTimers.add(
+        Timer(Duration(milliseconds: delayMs), () {
+          final ctx = _fieldKey.currentContext;
+          if (!mounted ||
+              !_effectiveFocusNode.hasFocus ||
+              ctx == null ||
+              !ctx.mounted) {
+            return;
+          }
+          Scrollable.ensureVisible(
+            ctx,
+            alignment: 0.22,
+            duration: const Duration(milliseconds: 220),
+            curve: Curves.easeOutCubic,
+          );
+        }),
+      );
+    }
+  }
+
+  @override
+  void dispose() {
+    _cancelTimers();
+    (widget.focusNode ?? _ownedFocusNode)?.removeListener(_handleFocusChange);
+    _ownedFocusNode?.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -151,10 +232,11 @@ class AuthPillField extends StatelessWidget {
     final fillColor = isDark ? AppColors.darkCard : AppColors.background;
 
     return Column(
+      key: _fieldKey,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
-          label,
+          widget.label,
           style: Theme.of(context).textTheme.labelLarge?.copyWith(
                 fontSize: 13.5,
                 fontWeight: FontWeight.w600,
@@ -162,22 +244,26 @@ class AuthPillField extends StatelessWidget {
         ),
         const SizedBox(height: 8),
         TextFormField(
-          controller: controller,
-          obscureText: obscureText,
-          keyboardType: keyboardType,
-          onChanged: onChanged,
-          validator: validator,
+          controller: widget.controller,
+          focusNode: _effectiveFocusNode,
+          obscureText: widget.obscureText,
+          keyboardType: widget.keyboardType,
+          textInputAction: widget.textInputAction,
+          onFieldSubmitted: widget.onFieldSubmitted,
+          scrollPadding: widget.scrollPadding,
+          onChanged: widget.onChanged,
+          validator: widget.validator,
           decoration: InputDecoration(
-            hintText: hintText,
-            helperText: helperText,
+            hintText: widget.hintText,
+            helperText: widget.helperText,
             helperMaxLines: 2,
             helperStyle: const TextStyle(color: AppColors.secondaryText, fontSize: 12),
             hintStyle: const TextStyle(color: AppColors.secondaryText, fontSize: 14),
             filled: true,
             fillColor: fillColor,
-            prefixIcon: prefixWidget,
+            prefixIcon: widget.prefixWidget,
             prefixIconConstraints: const BoxConstraints(minWidth: 0, minHeight: 0),
-            suffixIcon: suffixIcon,
+            suffixIcon: widget.suffixIcon,
             contentPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 17),
             border: OutlineInputBorder(
               borderRadius: BorderRadius.circular(28),

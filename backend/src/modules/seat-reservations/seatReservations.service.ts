@@ -9,7 +9,7 @@ import {
   ForbiddenError,
   NotFoundError,
 } from '../../utils/apiResponse';
-import { emitSeatEvent } from '../../realtime/socket';
+import { emitSeatEvent, getActiveSoftHolds } from '../../realtime/socket';
 
 export async function getScheduleSeats(scheduleId: string, currentUserId?: string) {
   const schedule = await prisma.busSchedule.findUnique({
@@ -47,15 +47,20 @@ export async function getScheduleSeats(scheduleId: string, currentUserId?: strin
 
   const bookedSet = new Set(bookedSeats.map((b) => b.seatId));
   const reservedMap = new Map(activeReservations.map((r) => [r.seatId, r]));
+  const softHoldMap = getActiveSoftHolds(scheduleId);
 
   const seats = schedule.bus.seatLayout.seats.map((seat) => {
     const reservation = reservedMap.get(seat.id);
+    const softHold = !reservation ? softHoldMap.get(seat.id) : undefined;
     let availability: 'AVAILABLE' | 'OCCUPIED' | 'LOCKED_BY_OTHER' | 'LOCKED_BY_ME' = 'AVAILABLE';
     if (bookedSet.has(seat.id)) {
       availability = 'OCCUPIED';
     } else if (reservation) {
       availability =
         currentUserId && reservation.userId === currentUserId ? 'LOCKED_BY_ME' : 'LOCKED_BY_OTHER';
+    } else if (softHold) {
+      availability =
+        currentUserId && softHold.userId === currentUserId ? 'LOCKED_BY_ME' : 'LOCKED_BY_OTHER';
     }
 
     return {
@@ -68,7 +73,7 @@ export async function getScheduleSeats(scheduleId: string, currentUserId?: strin
       isWindow: seat.isWindow,
       price: Math.round(schedule.baseFare * seat.priceMultiplier),
       availability,
-      lockedUntil: reservation?.expiresAt ?? null,
+      lockedUntil: reservation?.expiresAt ?? (softHold ? new Date(softHold.expiresAt) : null),
       reservationGroupId:
         currentUserId && reservation?.userId === currentUserId ? reservation.groupId : null,
       layout2d: {
@@ -162,7 +167,7 @@ export async function reserveSeats(
       throw new BadRequestError('One or more seats do not belong to this bus layout');
     }
 
-    // Expire any stale locks for these seats first
+    // Expire any stale locks and check conflicts in parallel to minimize TX latency
     await tx.seatReservation.updateMany({
       where: {
         scheduleId,
@@ -173,30 +178,37 @@ export async function reserveSeats(
       data: { status: ReservationStatus.EXPIRED },
     });
 
-    const confirmed = await tx.bookingSeat.findMany({
-      where: {
-        scheduleId,
-        seatId: { in: uniqueSeatIds },
-        status: BookingSeatStatus.CONFIRMED,
-      },
-      select: { seatId: true },
-    });
+    const [confirmed, activeOther, prevUserLocks] = await Promise.all([
+      tx.bookingSeat.findMany({
+        where: {
+          scheduleId,
+          seatId: { in: uniqueSeatIds },
+          status: BookingSeatStatus.CONFIRMED,
+        },
+        select: { seatId: true },
+      }),
+      tx.seatReservation.findMany({
+        where: {
+          scheduleId,
+          seatId: { in: uniqueSeatIds },
+          status: ReservationStatus.ACTIVE,
+          expiresAt: { gt: now },
+          userId: { not: userId },
+        },
+        select: { seatId: true },
+      }),
+      tx.seatReservation.findMany({
+        where: { scheduleId, userId, status: ReservationStatus.ACTIVE },
+        select: { id: true, seatId: true },
+      }),
+    ]);
+
     if (confirmed.length > 0) {
       throw new ConflictError('One or more selected seats are already booked', 'SEAT_UNAVAILABLE', {
         conflictingSeatIds: confirmed.map((c) => c.seatId),
       });
     }
 
-    const activeOther = await tx.seatReservation.findMany({
-      where: {
-        scheduleId,
-        seatId: { in: uniqueSeatIds },
-        status: ReservationStatus.ACTIVE,
-        expiresAt: { gt: now },
-        userId: { not: userId },
-      },
-      select: { seatId: true },
-    });
     if (activeOther.length > 0) {
       throw new ConflictError(
         'One or more selected seats are temporarily reserved by another traveler',
@@ -205,11 +217,6 @@ export async function reserveSeats(
       );
     }
 
-    // Release previous active holds by this user on this schedule
-    const prevUserLocks = await tx.seatReservation.findMany({
-      where: { scheduleId, userId, status: ReservationStatus.ACTIVE },
-      select: { id: true, seatId: true },
-    });
     const releasedSeatIds = prevUserLocks
       .map((p) => p.seatId)
       .filter((id) => !uniqueSeatIds.includes(id));
@@ -261,7 +268,7 @@ export async function reserveSeats(
       expiresAt: result.expiresAt,
       lockedByUserId: userId,
     });
-    await redisCache.delByPrefix('search:buses:');
+    void redisCache.delByPrefix('search:buses:').catch(() => undefined);
   }
 
   return {
@@ -315,7 +322,7 @@ export async function releaseReservation(reservationId: string, userId: string) 
       reason: 'USER_RELEASED',
       releasedByUserId: userId,
     });
-    await redisCache.delByPrefix('search:buses:');
+    void redisCache.delByPrefix('search:buses:').catch(() => undefined);
   }
 
   return { released: true, seatIds: releasedSeatIds };

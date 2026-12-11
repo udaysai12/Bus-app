@@ -69,6 +69,8 @@ export async function getScheduleSeats(scheduleId: string, currentUserId?: strin
       price: Math.round(schedule.baseFare * seat.priceMultiplier),
       availability,
       lockedUntil: reservation?.expiresAt ?? null,
+      reservationGroupId:
+        currentUserId && reservation?.userId === currentUserId ? reservation.groupId : null,
       layout2d: {
         row: seat.row,
         column: seat.column,
@@ -250,10 +252,14 @@ export async function reserveSeats(
 
   if (!result.reused) {
     if (result.releasedSeatIds.length > 0) {
-      emitSeatEvent('seat:released', scheduleId, result.releasedSeatIds, { reason: 'REPLACED' });
+      emitSeatEvent('seat:released', scheduleId, result.releasedSeatIds, {
+        reason: 'REPLACED',
+        releasedByUserId: userId,
+      });
     }
     emitSeatEvent('seat:locked', scheduleId, uniqueSeatIds, {
       expiresAt: result.expiresAt,
+      lockedByUserId: userId,
     });
     await redisCache.delByPrefix('search:buses:');
   }
@@ -305,7 +311,10 @@ export async function releaseReservation(reservationId: string, userId: string) 
       where: { id: { in: activeIds } },
       data: { status: ReservationStatus.RELEASED },
     });
-    emitSeatEvent('seat:released', rows[0].scheduleId, releasedSeatIds, { reason: 'USER_RELEASED' });
+    emitSeatEvent('seat:released', rows[0].scheduleId, releasedSeatIds, {
+      reason: 'USER_RELEASED',
+      releasedByUserId: userId,
+    });
     await redisCache.delByPrefix('search:buses:');
   }
 

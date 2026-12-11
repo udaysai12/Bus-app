@@ -57,6 +57,24 @@ void main() {
         mySelectedIds: selected,
       );
       expect(updated[6].availability, SeatAvailability.occupied);
+
+      final lockedByOther = service.applySocketUpdate(
+        updated,
+        event: 'seat:locked',
+        affectedSeatIds: ['seat-0'],
+        mySelectedIds: selected,
+        lockedByUserId: 'other-user',
+        currentUserId: 'me-user',
+      );
+      expect(lockedByOther[0].availability, SeatAvailability.lockedByOther);
+
+      final released = service.applySocketUpdate(
+        lockedByOther,
+        event: 'seat:released',
+        affectedSeatIds: ['seat-0'],
+        mySelectedIds: selected,
+      );
+      expect(released[0].availability, SeatAvailability.available);
     });
 
     test('DateTime.normalize resets time to midnight and validators check inputs', () {

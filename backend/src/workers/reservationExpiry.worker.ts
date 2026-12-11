@@ -1,4 +1,9 @@
-import { ReservationStatus } from '@prisma/client';
+import {
+  BookingSeatStatus,
+  BookingStatus,
+  PaymentStatus,
+  ReservationStatus,
+} from '@prisma/client';
 import { prisma, getDatabaseErrorCode, isDatabaseConnectivityError } from '../config/prisma';
 import { redisCache } from '../config/redis';
 import { env } from '../config/env';
@@ -13,6 +18,10 @@ let consecutiveDbFailures = 0;
 
 export async function releaseExpiredReservations(): Promise<number> {
   const now = new Date();
+  const staleBookingCutoff = new Date(
+    now.getTime() - env.SEAT_LOCK_TTL_SECONDS * 1000
+  );
+
   const expired = await prisma.seatReservation.findMany({
     where: {
       status: ReservationStatus.ACTIVE,
@@ -20,37 +29,95 @@ export async function releaseExpiredReservations(): Promise<number> {
     },
     select: {
       id: true,
+      groupId: true,
       scheduleId: true,
       seatId: true,
     },
   });
 
-  if (expired.length === 0) {
+  const expiredGroupIds = Array.from(new Set(expired.map((r) => r.groupId)));
+
+  const staleBookings = await prisma.booking.findMany({
+    where: {
+      status: BookingStatus.PENDING_PAYMENT,
+      payments: { none: { status: PaymentStatus.SUCCESS } },
+      OR: [
+        ...(expiredGroupIds.length > 0
+          ? [{ reservationId: { in: expiredGroupIds } }]
+          : []),
+        { createdAt: { lte: staleBookingCutoff } },
+      ],
+    },
+    select: {
+      id: true,
+      scheduleId: true,
+      seats: {
+        where: { status: BookingSeatStatus.CONFIRMED },
+        select: { seatId: true },
+      },
+    },
+  });
+
+  if (expired.length === 0 && staleBookings.length === 0) {
     return 0;
   }
 
-  const ids = expired.map((r) => r.id);
-  await prisma.seatReservation.updateMany({
-    where: {
-      id: { in: ids },
-      status: ReservationStatus.ACTIVE,
-    },
-    data: { status: ReservationStatus.EXPIRED },
+  const reservationIds = expired.map((r) => r.id);
+  const bookingIds = staleBookings.map((b) => b.id);
+
+  await prisma.$transaction(async (tx) => {
+    if (reservationIds.length > 0) {
+      await tx.seatReservation.updateMany({
+        where: {
+          id: { in: reservationIds },
+          status: ReservationStatus.ACTIVE,
+        },
+        data: { status: ReservationStatus.EXPIRED },
+      });
+    }
+
+    if (bookingIds.length > 0) {
+      await tx.bookingSeat.updateMany({
+        where: {
+          bookingId: { in: bookingIds },
+          status: BookingSeatStatus.CONFIRMED,
+        },
+        data: { status: BookingSeatStatus.CANCELLED },
+      });
+
+      await tx.booking.updateMany({
+        where: {
+          id: { in: bookingIds },
+          status: BookingStatus.PENDING_PAYMENT,
+        },
+        data: { status: BookingStatus.FAILED },
+      });
+    }
   });
 
-  const bySchedule = new Map<string, string[]>();
+  const bySchedule = new Map<string, Set<string>>();
   for (const row of expired) {
-    const existing = bySchedule.get(row.scheduleId) ?? [];
-    existing.push(row.seatId);
-    bySchedule.set(row.scheduleId, existing);
+    const set = bySchedule.get(row.scheduleId) ?? new Set<string>();
+    set.add(row.seatId);
+    bySchedule.set(row.scheduleId, set);
+  }
+  for (const booking of staleBookings) {
+    const set = bySchedule.get(booking.scheduleId) ?? new Set<string>();
+    for (const s of booking.seats) {
+      set.add(s.seatId);
+    }
+    bySchedule.set(booking.scheduleId, set);
   }
 
-  for (const [scheduleId, seatIds] of bySchedule.entries()) {
-    emitSeatEvent('seat:released', scheduleId, seatIds, { reason: 'EXPIRED' });
+  for (const [scheduleId, seatIdSet] of bySchedule.entries()) {
+    const seatIds = Array.from(seatIdSet);
+    if (seatIds.length > 0) {
+      emitSeatEvent('seat:released', scheduleId, seatIds, { reason: 'EXPIRED' });
+    }
   }
   await redisCache.delByPrefix('search:buses:');
 
-  return expired.length;
+  return expired.length + staleBookings.length;
 }
 
 function getNextIntervalMs(): number {

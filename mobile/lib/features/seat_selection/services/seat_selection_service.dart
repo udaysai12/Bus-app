@@ -28,27 +28,50 @@ class SeatSelectionService {
     return selectedSeatModels(allSeats, selectedIds).fold(0.0, (sum, s) => sum + s.price);
   }
 
+  List<String> affectedSelectedSeatNumbers(
+    List<SeatModel> seats, {
+    required List<String> affectedSeatIds,
+    required Set<String> mySelectedIds,
+  }) {
+    final affected = affectedSeatIds.toSet();
+    return seats
+        .where((s) => mySelectedIds.contains(s.id) && affected.contains(s.id))
+        .map((s) => s.seatNumber)
+        .toList();
+  }
+
   List<SeatModel> applySocketUpdate(
     List<SeatModel> seats, {
     required String event,
     required List<String> affectedSeatIds,
     required Set<String> mySelectedIds,
+    String? lockedByUserId,
+    String? currentUserId,
+    DateTime? expiresAt,
   }) {
     final affected = affectedSeatIds.toSet();
     return seats.map((seat) {
       if (!affected.contains(seat.id)) return seat;
       if (event == 'seat:booked') {
-        return seat.copyWith(availability: SeatAvailability.occupied);
+        return seat.copyWith(
+          availability: SeatAvailability.occupied,
+          clearLockedUntil: true,
+        );
       }
       if (event == 'seat:locked') {
+        final isMine = lockedByUserId != null && currentUserId != null
+            ? lockedByUserId == currentUserId
+            : mySelectedIds.contains(seat.id);
         return seat.copyWith(
-          availability: mySelectedIds.contains(seat.id)
-              ? SeatAvailability.lockedByMe
-              : SeatAvailability.lockedByOther,
+          availability: isMine ? SeatAvailability.lockedByMe : SeatAvailability.lockedByOther,
+          lockedUntil: expiresAt ?? seat.lockedUntil,
         );
       }
       if (event == 'seat:released') {
-        return seat.copyWith(availability: SeatAvailability.available);
+        return seat.copyWith(
+          availability: SeatAvailability.available,
+          clearLockedUntil: true,
+        );
       }
       return seat;
     }).toList();

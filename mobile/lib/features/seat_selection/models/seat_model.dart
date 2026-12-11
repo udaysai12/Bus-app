@@ -59,6 +59,8 @@ class SeatModel {
     required this.availability,
     required this.layout2d,
     required this.layout3d,
+    this.lockedUntil,
+    this.reservationGroupId,
   });
 
   final String id;
@@ -72,11 +74,18 @@ class SeatModel {
   final SeatAvailability availability;
   final SeatLayout2D layout2d;
   final SeatLayout3D layout3d;
+  final DateTime? lockedUntil;
+  final String? reservationGroupId;
 
   bool get isSelectable =>
       availability == SeatAvailability.available || availability == SeatAvailability.lockedByMe;
 
-  SeatModel copyWith({SeatAvailability? availability}) {
+  SeatModel copyWith({
+    SeatAvailability? availability,
+    DateTime? lockedUntil,
+    bool clearLockedUntil = false,
+    String? reservationGroupId,
+  }) {
     return SeatModel(
       id: id,
       seatNumber: seatNumber,
@@ -89,6 +98,10 @@ class SeatModel {
       availability: availability ?? this.availability,
       layout2d: layout2d,
       layout3d: layout3d,
+      lockedUntil: clearLockedUntil ? null : (lockedUntil ?? this.lockedUntil),
+      reservationGroupId: clearLockedUntil
+          ? null
+          : (reservationGroupId ?? this.reservationGroupId),
     );
   }
 
@@ -111,6 +124,10 @@ class SeatModel {
       isWindow: json['isWindow'] == true,
       price: (json['price'] as num?)?.toDouble() ?? 0,
       availability: availability,
+      lockedUntil: json['lockedUntil'] != null
+          ? DateTime.tryParse(json['lockedUntil'].toString())?.toLocal()
+          : null,
+      reservationGroupId: json['reservationGroupId']?.toString(),
       layout2d: SeatLayout2D.fromJson(json['layout2d'] as Map<String, dynamic>? ?? const {}),
       layout3d: SeatLayout3D.fromJson(json['layout3d'] as Map<String, dynamic>? ?? const {}),
     );

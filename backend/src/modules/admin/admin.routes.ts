@@ -2,7 +2,7 @@ import { Router, NextFunction, Request, Response } from 'express';
 import { prisma } from '../../config/prisma';
 import { redisCache } from '../../config/redis';
 import { requireAdmin, requireAuth } from '../../middlewares/auth';
-import { sendSuccess } from '../../utils/apiResponse';
+import { sendSuccess, NotFoundError } from '../../utils/apiResponse';
 import { storageService } from '../../config/r2';
 import * as adminService from './admin.service';
 
@@ -255,6 +255,30 @@ router.post('/coupons', async (req: Request, res: Response, next: NextFunction) 
     });
     await redisCache.del('coupons:active');
     sendSuccess(res, data, 'Coupon created', 201);
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.delete('/coupons/:couponId', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const couponId = String(req.params.couponId);
+    const deleted = await prisma.$transaction(async (tx) => {
+      const existing = await tx.coupon.findUnique({ where: { id: couponId } });
+      if (!existing) {
+        throw new NotFoundError('Coupon not found', 'COUPON_NOT_FOUND');
+      }
+      await tx.couponRedemption.deleteMany({ where: { couponId } });
+      return tx.coupon.delete({ where: { id: couponId } });
+    });
+    const adminId = await adminService.resolveAdminId(req.user!.sub);
+    if (adminId) {
+      await adminService.logAdminAction(adminId, 'DELETE_COUPON', 'Coupon', couponId, {
+        code: deleted.code,
+      });
+    }
+    await redisCache.del('coupons:active');
+    sendSuccess(res, deleted, 'Coupon deleted');
   } catch (err) {
     next(err);
   }

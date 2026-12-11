@@ -1,0 +1,442 @@
+'use client';
+
+import React, { useCallback, useEffect, useState } from 'react';
+import { AlertCircle, Bus, CheckCircle2, RefreshCw } from 'lucide-react';
+import { apiClient } from '@/lib/apiClient';
+import { BusLoadingState, ErrorStateCard } from '@/components/ui/AppStateViews';
+import { PageHeader } from '@/components/ui/PageHeader';
+import { CoachFormCard } from '@/components/fleet/CoachFormCard';
+import { ActiveCoachesTable } from '@/components/fleet/ActiveCoachesTable';
+import { ScheduleFormCard } from '@/components/fleet/ScheduleFormCard';
+import { SchedulesTable } from '@/components/fleet/SchedulesTable';
+import {
+  AMENITY_PRESETS,
+  CoachFormValues,
+  DEFAULT_CANCELLATION_POLICY,
+  FleetTab,
+  ScheduleFormValues,
+  toLocalInputValue,
+} from '@/components/fleet/types';
+
+function createInitialCoachForm(operatorId = '', seatLayoutId = '', seatsCount = '30'): CoachFormValues {
+  return {
+    name: '',
+    busNumber: '',
+    operatorId,
+    seatLayoutId,
+    category: 'AC_SLEEPER',
+    axleType: 'MULTI_AXLE',
+    totalSeats: seatsCount,
+    isAc: true,
+    hasSleeper: true,
+    hasSeater: false,
+    womenFriendly: true,
+    selectedAmenities: ['WIFI', 'CHARGING', 'WATER_BOTTLE', 'LIVE_TRACKING'],
+    cancellationPolicy: DEFAULT_CANCELLATION_POLICY,
+    passengerPolicy: '',
+  };
+}
+
+function createInitialScheduleForm(): ScheduleFormValues {
+  const dep = new Date(Date.now() + 86400000);
+  dep.setHours(21, 0, 0, 0);
+  const arr = new Date(dep.getTime() + 8 * 3600000);
+  return {
+    busId: '',
+    routeId: '',
+    departureTime: toLocalInputValue(dep),
+    arrivalTime: toLocalInputValue(arr),
+    baseFare: '1199',
+  };
+}
+
+export default function FleetPage() {
+  const [activeTab, setActiveTab] = useState<FleetTab>('coaches');
+
+  const [buses, setBuses] = useState<Array<Record<string, unknown>>>([]);
+  const [schedules, setSchedules] = useState<Array<Record<string, unknown>>>([]);
+  const [layouts, setLayouts] = useState<Array<Record<string, unknown>>>([]);
+  const [operators, setOperators] = useState<Array<Record<string, unknown>>>([]);
+  const [routes, setRoutes] = useState<Array<Record<string, unknown>>>([]);
+
+  const [editingBusId, setEditingBusId] = useState<string | null>(null);
+  const [coachForm, setCoachForm] = useState<CoachFormValues>(() =>
+    createInitialCoachForm()
+  );
+  const [scheduleForm, setScheduleForm] = useState<ScheduleFormValues>(
+    createInitialScheduleForm
+  );
+
+  const [loading, setLoading] = useState(true);
+  const [submittingCoach, setSubmittingCoach] = useState(false);
+  const [submittingSchedule, setSubmittingSchedule] = useState(false);
+  const [deactivatingId, setDeactivatingId] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState('');
+  const [notice, setNotice] = useState<{ tone: 'success' | 'error'; text: string } | null>(
+    null
+  );
+
+  const loadAll = useCallback(async () => {
+    setLoading(true);
+    setLoadError('');
+    try {
+      const [b, s, l, o, r] = await Promise.all([
+        apiClient.get('/admin/buses'),
+        apiClient.get('/admin/schedules'),
+        apiClient.get('/admin/seat-layouts'),
+        apiClient.get('/admin/operators'),
+        apiClient.get('/admin/routes'),
+      ]);
+      const busList = b.data.data as Array<Record<string, unknown>>;
+      const layoutList = l.data.data as Array<Record<string, unknown>>;
+      const opList = o.data.data as Array<Record<string, unknown>>;
+      const routeList = r.data.data as Array<Record<string, unknown>>;
+
+      setBuses(busList);
+      setSchedules(s.data.data);
+      setLayouts(layoutList);
+      setOperators(opList);
+      setRoutes(routeList);
+
+      const firstLayout = layoutList[0];
+      const defaultSeats =
+        firstLayout && Array.isArray(firstLayout.seats) && firstLayout.seats.length > 0
+          ? String(firstLayout.seats.length)
+          : '30';
+
+      setCoachForm((prev) => ({
+        ...prev,
+        operatorId: prev.operatorId || String(opList[0]?.id ?? ''),
+        seatLayoutId: prev.seatLayoutId || String(firstLayout?.id ?? ''),
+        totalSeats: prev.seatLayoutId ? prev.totalSeats : defaultSeats,
+      }));
+      setScheduleForm((prev) => ({
+        ...prev,
+        busId: prev.busId || String(busList[0]?.id ?? ''),
+        routeId: prev.routeId || String(routeList[0]?.id ?? ''),
+      }));
+    } catch {
+      setLoadError('Unable to load fleet and schedules. Ensure backend is running.');
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadAll();
+  }, [loadAll]);
+
+  const handleCategoryChange = (nextCategory: string) => {
+    setCoachForm((prev) => ({
+      ...prev,
+      category: nextCategory,
+      isAc: !nextCategory.startsWith('NON_AC'),
+      hasSleeper:
+        nextCategory.includes('SLEEPER') && nextCategory !== 'VOLVO_MULTI_AXLE',
+      hasSeater:
+        nextCategory.includes('SEATER') || nextCategory === 'VOLVO_MULTI_AXLE',
+      axleType:
+        nextCategory === 'VOLVO_MULTI_AXLE' ? 'MULTI_AXLE' : prev.axleType,
+    }));
+  };
+
+  const handleLayoutChange = (nextLayoutId: string) => {
+    const chosen = layouts.find((l) => String(l.id) === nextLayoutId);
+    const nextSeats =
+      chosen && Array.isArray(chosen.seats) && chosen.seats.length > 0
+        ? String(chosen.seats.length)
+        : coachForm.totalSeats;
+    setCoachForm((prev) => ({
+      ...prev,
+      seatLayoutId: nextLayoutId,
+      totalSeats: nextSeats,
+    }));
+  };
+
+  const resetCoachForm = () => {
+    setEditingBusId(null);
+    const chosenLayout =
+      layouts.find((l) => String(l.id) === coachForm.seatLayoutId) ?? layouts[0];
+    const seatsCount =
+      chosenLayout &&
+      Array.isArray(chosenLayout.seats) &&
+      chosenLayout.seats.length > 0
+        ? String(chosenLayout.seats.length)
+        : '30';
+    setCoachForm(
+      createInitialCoachForm(
+        coachForm.operatorId || String(operators[0]?.id ?? ''),
+        coachForm.seatLayoutId || String(layouts[0]?.id ?? ''),
+        seatsCount
+      )
+    );
+  };
+
+  const startEditingBus = (bus: Record<string, unknown>) => {
+    setActiveTab('coaches');
+    setNotice(null);
+    setEditingBusId(String(bus.id));
+    setCoachForm({
+      name: String(bus.name ?? ''),
+      busNumber: String(bus.busNumber ?? ''),
+      operatorId: String(bus.operatorId ?? coachForm.operatorId),
+      seatLayoutId: String(bus.seatLayoutId ?? coachForm.seatLayoutId),
+      category: String(bus.category ?? 'AC_SLEEPER'),
+      axleType: String(bus.axleType ?? 'SINGLE_AXLE'),
+      totalSeats: String(bus.totalSeats ?? 30),
+      isAc: Boolean(bus.isAc),
+      hasSleeper: Boolean(bus.hasSleeper),
+      hasSeater: Boolean(bus.hasSeater),
+      womenFriendly: Boolean(bus.womenFriendly ?? true),
+      selectedAmenities: ['WIFI', 'CHARGING', 'WATER_BOTTLE', 'LIVE_TRACKING'],
+      cancellationPolicy: String(
+        bus.cancellationPolicy ?? DEFAULT_CANCELLATION_POLICY
+      ),
+      passengerPolicy: String(bus.passengerPolicy ?? ''),
+    });
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const saveCoach = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setNotice(null);
+    if (!coachForm.operatorId || !coachForm.seatLayoutId) {
+      setNotice({
+        tone: 'error',
+        text: 'Select both an Operator and a Seat Layout.',
+      });
+      return;
+    }
+
+    setSubmittingCoach(true);
+    const scalarPayload = {
+      operatorId: coachForm.operatorId,
+      seatLayoutId: coachForm.seatLayoutId,
+      name: coachForm.name.trim(),
+      busNumber: coachForm.busNumber.trim().toUpperCase(),
+      category: coachForm.category,
+      axleType: coachForm.axleType,
+      totalSeats: Math.max(1, Number(coachForm.totalSeats) || 30),
+      isAc: coachForm.isAc,
+      hasSleeper: coachForm.hasSleeper,
+      hasSeater: coachForm.hasSeater,
+      womenFriendly: coachForm.womenFriendly,
+      cancellationPolicy: coachForm.cancellationPolicy.trim() || null,
+      passengerPolicy: coachForm.passengerPolicy.trim() || null,
+    };
+
+    try {
+      if (editingBusId) {
+        await apiClient.patch(`/admin/buses/${editingBusId}`, scalarPayload);
+        setNotice({ tone: 'success', text: 'Coach details updated successfully.' });
+      } else {
+        const amenities = AMENITY_PRESETS.filter((a) =>
+          coachForm.selectedAmenities.includes(a.code)
+        ).map((a) => ({ code: a.code, label: a.label }));
+        await apiClient.post('/admin/buses', { ...scalarPayload, amenities });
+        setNotice({ tone: 'success', text: 'New coach registered successfully.' });
+      }
+      resetCoachForm();
+      await loadAll();
+    } catch (err: unknown) {
+      const msg =
+        (err as { response?: { data?: { message?: string } } })?.response?.data
+          ?.message ||
+        'Failed to save coach details. Check registration number and try again.';
+      setNotice({ tone: 'error', text: msg });
+    } finally {
+      setSubmittingCoach(false);
+    }
+  };
+
+  const deactivateBus = async (id: string) => {
+    setNotice(null);
+    setDeactivatingId(id);
+    try {
+      await apiClient.delete(`/admin/buses/${id}`);
+      if (editingBusId === id) {
+        resetCoachForm();
+      }
+      setNotice({ tone: 'success', text: 'Coach deactivated.' });
+      await loadAll();
+    } catch {
+      setNotice({ tone: 'error', text: 'Unable to deactivate coach.' });
+    } finally {
+      setDeactivatingId(null);
+    }
+  };
+
+  const computeArrival = (routeId: string, depTime: string) => {
+    const route = routes.find((r) => String(r.id) === routeId);
+    const durationMin = Number(route?.durationMinutes ?? 0);
+    const depMs = new Date(depTime).getTime();
+    if (durationMin > 0 && !Number.isNaN(depMs)) {
+      return toLocalInputValue(new Date(depMs + durationMin * 60000));
+    }
+    return null;
+  };
+
+  const createSchedule = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setNotice(null);
+    if (!scheduleForm.busId || !scheduleForm.routeId) {
+      setNotice({ tone: 'error', text: 'Select both a Coach and a Route.' });
+      return;
+    }
+
+    setSubmittingSchedule(true);
+    try {
+      await apiClient.post('/admin/schedules', {
+        busId: scheduleForm.busId,
+        routeId: scheduleForm.routeId,
+        departureTime: new Date(scheduleForm.departureTime).toISOString(),
+        arrivalTime: new Date(scheduleForm.arrivalTime).toISOString(),
+        baseFare: Math.max(100, Number(scheduleForm.baseFare) || 999),
+      });
+      setNotice({ tone: 'success', text: 'Bus schedule created successfully.' });
+      await loadAll();
+    } catch (err: unknown) {
+      const msg =
+        (err as { response?: { data?: { message?: string } } })?.response?.data
+          ?.message || 'Unable to create schedule.';
+      setNotice({ tone: 'error', text: msg });
+    } finally {
+      setSubmittingSchedule(false);
+    }
+  };
+
+  if (loading && buses.length === 0 && schedules.length === 0) {
+    return <BusLoadingState message="Loading coaches, layouts & schedules..." />;
+  }
+
+  if (loadError && buses.length === 0) {
+    return (
+      <div className="p-5 md:p-7">
+        <ErrorStateCard message={loadError} onRetry={loadAll} />
+      </div>
+    );
+  }
+
+  return (
+    <div>
+      <PageHeader
+        badge={
+          <>
+            <Bus size={12} className="text-[#C62835]" />
+            <span>FLEET MANAGEMENT</span>
+          </>
+        }
+        title="Buses, Seat Layouts & Schedules"
+        subtitle={`${buses.length} active coaches · ${schedules.length} schedules · ${routes.length} routes · ${operators.length} operators`}
+        actions={
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="inline-flex rounded-full bg-[#F3F4F5] p-1">
+              <button
+                type="button"
+                onClick={() => setActiveTab('coaches')}
+                className={`cursor-pointer rounded-full border-0 px-3.5 py-1.5 text-xs font-semibold transition ${
+                  activeTab === 'coaches'
+                    ? 'bg-[#24272B] text-white'
+                    : 'bg-transparent text-[#555A60] hover:text-[#24272B]'
+                }`}
+              >
+                Coaches ({buses.length})
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveTab('schedules')}
+                className={`cursor-pointer rounded-full border-0 px-3.5 py-1.5 text-xs font-semibold transition ${
+                  activeTab === 'schedules'
+                    ? 'bg-[#24272B] text-white'
+                    : 'bg-transparent text-[#555A60] hover:text-[#24272B]'
+                }`}
+              >
+                Schedules ({schedules.length})
+              </button>
+            </div>
+
+            <button
+              type="button"
+              onClick={loadAll}
+              disabled={loading}
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border-0 bg-[#24272B] px-4 py-2 text-xs font-semibold text-white transition hover:opacity-90 disabled:opacity-60"
+            >
+              <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />
+              <span>{loading ? 'Refreshing...' : 'Refresh'}</span>
+            </button>
+          </div>
+        }
+      />
+
+      <div className="space-y-6 p-5 md:p-7">
+        {notice && (
+          <div
+            className={`flex items-center gap-2 rounded-2xl border px-4 py-3 text-sm font-semibold ${
+              notice.tone === 'success'
+                ? 'border-[#23865B]/25 bg-[#23865B]/10 text-[#23865B]'
+                : 'border-[#D84040]/25 bg-[#D84040]/10 text-[#D84040]'
+            }`}
+          >
+            {notice.tone === 'success' ? (
+              <CheckCircle2 size={17} />
+            ) : (
+              <AlertCircle size={17} />
+            )}
+            <span>{notice.text}</span>
+          </div>
+        )}
+
+        {activeTab === 'coaches' ? (
+          <>
+            <CoachFormCard
+              editingBusId={editingBusId}
+              values={coachForm}
+              operators={operators}
+              layouts={layouts}
+              submitting={submittingCoach}
+              onChange={setCoachForm}
+              onCategoryChange={handleCategoryChange}
+              onLayoutChange={handleLayoutChange}
+              onCancelEdit={resetCoachForm}
+              onSubmit={saveCoach}
+            />
+            <ActiveCoachesTable
+              buses={buses}
+              deactivatingId={deactivatingId}
+              onEdit={startEditingBus}
+              onDeactivate={deactivateBus}
+            />
+          </>
+        ) : (
+          <>
+            <ScheduleFormCard
+              values={scheduleForm}
+              buses={buses}
+              routes={routes}
+              submitting={submittingSchedule}
+              onChange={setScheduleForm}
+              onRouteChange={(routeId) => {
+                const nextArr = computeArrival(routeId, scheduleForm.departureTime);
+                setScheduleForm((prev) => ({
+                  ...prev,
+                  routeId,
+                  arrivalTime: nextArr ?? prev.arrivalTime,
+                }));
+              }}
+              onDepartureChange={(departureTime) => {
+                const nextArr = computeArrival(scheduleForm.routeId, departureTime);
+                setScheduleForm((prev) => ({
+                  ...prev,
+                  departureTime,
+                  arrivalTime: nextArr ?? prev.arrivalTime,
+                }));
+              }}
+              onSubmit={createSchedule}
+            />
+            <SchedulesTable schedules={schedules} />
+          </>
+        )}
+      </div>
+    </div>
+  );
+}

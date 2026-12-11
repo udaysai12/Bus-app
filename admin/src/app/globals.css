@@ -1,0 +1,59 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: 'Inter', system-ui, -apple-system, sans-serif;
+  --font-display: 'Manrope', 'Inter', system-ui, -apple-system, sans-serif;
+  --color-charcoal: #24272B;
+  --color-graphite: #555A60;
+  --color-silver: #AEB3B8;
+  --color-surface: #F3F4F5;
+  --color-brand-red: #C62835;
+  --color-brand-red-hover: #AE1F2B;
+  --color-border-subtle: #E1E4E7;
+  --color-text-secondary: #737980;
+}
+
+@layer base {
+  body {
+    background-color: #F3F4F5;
+    color: #24272B;
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  h1,
+  h2,
+  h3 {
+    font-family: var(--font-display);
+  }
+}
+
+@keyframes authCardEnter {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes edgeLogoSlide {
+  from {
+    opacity: 0;
+    transform: translateX(-28px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+.animate-auth-enter {
+  animation: authCardEnter 0.42s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-edge-logo {
+  animation: edgeLogoSlide 0.7s cubic-bezier(0.22, 1, 0.36, 1) both;
+}

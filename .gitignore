@@ -9,11 +9,14 @@ node_modules/
 .env.*.local
 
 # Build & generated outputs
+.next/
+out/
 dist/
 build/
 coverage/
 uploads/
 *.tsbuildinfo
+next-env.d.ts
 
 # Flutter / Dart
 .dart_tool/

@@ -1,9 +1,5 @@
 import { v4 as uuidv4 } from 'uuid';
-import {
-  BookingSeatStatus,
-  BookingStatus,
-  ReservationStatus,
-} from '@prisma/client';
+import { BookingSeatStatus, BookingStatus, ReservationStatus, SeatBlockStatus } from '@prisma/client';
 import { prisma } from '../../config/prisma';
 import { redisCache } from '../../config/redis';
 import {
@@ -18,6 +14,12 @@ import { segmentsOverlap } from '../../utils/segmentOverlap';
 import { emitSeatEvent } from '../../realtime/socket';
 import { validateCouponForUser } from '../coupons/coupons.service';
 import { computeDynamicSeatFare } from '../pricing/pricing.service';
+import {
+  resolveWomenSafetyPolicy,
+  SafetyPassengerGender,
+  validateSafetyForBooking,
+  WomenSafetyPreference,
+} from '../seat-reservations/womenSafety.service';
 import { generateAndUploadTicketPdf } from './ticketPdf.service';
 
 export async function createBooking(
@@ -35,6 +37,8 @@ export async function createBooking(
     fareQuoteId?: string;
     roundTripGroupId?: string;
     idempotencyKey?: string;
+    safetyPreference?: WomenSafetyPreference;
+    isCompanionBooking?: boolean;
     passengers: Array<{
       seatId: string;
       fullName: string;
@@ -136,20 +140,122 @@ export async function createBooking(
     async (tx) => {
       await tx.$queryRaw`SELECT id FROM bus_schedules WHERE id = ${schedule.id} FOR UPDATE`;
 
-      const existingSeats = await tx.bookingSeat.findMany({
-        where: {
-          scheduleId: schedule.id,
-          seatId: { in: Array.from(reservedSeatIds) },
-          status: BookingSeatStatus.CONFIRMED,
-        },
-        select: { seatId: true, fromStopOrder: true, toStopOrder: true },
-      });
-      const conflicts = existingSeats.filter((c) =>
-        segmentsOverlap(fromStopOrder, toStopOrder, c.fromStopOrder, c.toStopOrder)
+      const [seatLayoutData, allConfirmedSeats, otherActiveReservations, activeBlocks] =
+        await Promise.all([
+          tx.seatLayout.findUnique({
+            where: { id: schedule.bus.seatLayoutId },
+            include: { seats: true },
+          }),
+          tx.bookingSeat.findMany({
+            where: {
+              scheduleId: schedule.id,
+              status: BookingSeatStatus.CONFIRMED,
+            },
+            select: {
+              seatId: true,
+              fromStopOrder: true,
+              toStopOrder: true,
+              passenger: { select: { gender: true } },
+            },
+          }),
+          tx.seatReservation.findMany({
+            where: {
+              scheduleId: schedule.id,
+              groupId: { not: input.reservationId },
+              status: ReservationStatus.ACTIVE,
+              expiresAt: { gt: now },
+            },
+            select: {
+              seatId: true,
+              fromStopOrder: true,
+              toStopOrder: true,
+              passengerGender: true,
+            },
+          }),
+          tx.seatBlock.findMany({
+            where: {
+              scheduleId: schedule.id,
+              status: SeatBlockStatus.ACTIVE,
+            },
+            select: { seatId: true, fromStopOrder: true, toStopOrder: true },
+          }),
+        ]);
+
+      const conflicts = allConfirmedSeats.filter(
+        (c) =>
+          reservedSeatIds.has(c.seatId) &&
+          segmentsOverlap(fromStopOrder, toStopOrder, c.fromStopOrder, c.toStopOrder)
       );
       if (conflicts.length > 0) {
         throw new ConflictError('One or more seats were already booked', 'SEAT_UNAVAILABLE');
       }
+
+      const safetyPolicy = resolveWomenSafetyPolicy(schedule.bus, schedule);
+      const occupantGenderBySeatId = new Map<string, SafetyPassengerGender | null>();
+      const availabilityBySeatId = new Map<string, string>();
+      const allLayoutSeats = seatLayoutData?.seats ?? [];
+
+      for (const seat of allLayoutSeats) {
+        availabilityBySeatId.set(seat.id, seat.objectType === 'SEAT' ? 'AVAILABLE' : 'NON_SEAT');
+      }
+      for (const bl of activeBlocks) {
+        if (segmentsOverlap(fromStopOrder, toStopOrder, bl.fromStopOrder, bl.toStopOrder)) {
+          availabilityBySeatId.set(bl.seatId, 'BLOCKED');
+        }
+      }
+      for (const c of allConfirmedSeats) {
+        if (segmentsOverlap(fromStopOrder, toStopOrder, c.fromStopOrder, c.toStopOrder)) {
+          availabilityBySeatId.set(c.seatId, 'OCCUPIED');
+          occupantGenderBySeatId.set(
+            c.seatId,
+            (c.passenger?.gender as SafetyPassengerGender | null) ?? null
+          );
+        }
+      }
+      for (const r of otherActiveReservations) {
+        if (segmentsOverlap(fromStopOrder, toStopOrder, r.fromStopOrder, r.toStopOrder)) {
+          availabilityBySeatId.set(r.seatId, 'LOCKED_BY_OTHER');
+          if (r.passengerGender) {
+            occupantGenderBySeatId.set(r.seatId, r.passengerGender as SafetyPassengerGender);
+          }
+        }
+      }
+
+      const effectiveSafetyPreference =
+        input.safetyPreference ??
+        (reservations[0].safetyPreference as WomenSafetyPreference | null) ??
+        undefined;
+      const requestedCompanionFlag =
+        input.isCompanionBooking ?? reservations[0].isCompanionBooking ?? false;
+
+      const safetyValidation = validateSafetyForBooking({
+        allSeats: allLayoutSeats,
+        schemaMetadata: seatLayoutData?.schemaMetadata,
+        policy: safetyPolicy,
+        occupantGenderBySeatId,
+        availabilityBySeatId,
+        requestedSeats: input.passengers.map((p) => ({
+          seatId: p.seatId,
+          passengerGender: p.gender,
+        })),
+        safetyPreference: effectiveSafetyPreference,
+        isCompanionBooking: requestedCompanionFlag,
+      });
+
+      if (!safetyValidation.allowed) {
+        throw new ConflictError(
+          safetyValidation.message ?? 'Selected seat violates Women Safety rules',
+          safetyValidation.code ?? 'WOMEN_SAFETY_VIOLATION',
+          {
+            conflictingSeatIds: safetyValidation.conflictingSeatIds,
+            suggestedSeatIds: safetyValidation.suggestedSeatIds,
+          }
+        );
+      }
+
+      const effectiveCompanionBooking = Boolean(
+        requestedCompanionFlag || safetyValidation.companionApplied
+      );
 
       const booking = await tx.booking.create({
         data: {
@@ -173,6 +279,8 @@ export async function createBooking(
           assistanceNotes: input.assistanceNotes,
           fareQuoteId: input.fareQuoteId,
           roundTripGroupId: input.roundTripGroupId,
+          safetyPreference: effectiveSafetyPreference ?? null,
+          isCompanionBooking: effectiveCompanionBooking,
           status: BookingStatus.PENDING_PAYMENT,
           idempotencyKey: input.idempotencyKey,
         },

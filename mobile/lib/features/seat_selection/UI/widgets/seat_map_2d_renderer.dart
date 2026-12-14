@@ -118,7 +118,15 @@ class _SeatTile extends StatelessWidget {
     final isBlocked = seat.availability == SeatAvailability.blocked;
     final isOccupied = seat.availability == SeatAvailability.occupied;
     final isLockedOther = seat.availability == SeatAvailability.lockedByOther;
-    final isFemale = seat.genderRestriction == 'FEMALE_ONLY';
+    final isFemaleReserved = seat.isWomenReserved || seat.genderRestriction == 'FEMALE_ONLY';
+    final isBookedFemale =
+        (isOccupied || isLockedOther) && seat.bookedByGender == 'FEMALE';
+    final isBookedMale =
+        (isOccupied || isLockedOther) && seat.bookedByGender == 'MALE';
+    final isRestrictedForViewer =
+        seat.isSelectable && !isSelected && !seat.safetyEligible;
+    final isRecommended =
+        seat.isSelectable && !isSelected && seat.safetyRecommended;
 
     if (isNonSeat) {
       return SizedBox(
@@ -135,10 +143,29 @@ class _SeatTile extends StatelessWidget {
     }
 
     Color fill = Colors.white;
-    Color border = isFemale ? const Color(0xFFD81B60) : AppColors.silverGrey;
+    Color border = isFemaleReserved ? const Color(0xFFDB2777) : AppColors.silverGrey;
     Color textColor = AppColors.primaryText;
+    Color? statusDotColor = isFemaleReserved ? const Color(0xFFDB2777) : null;
 
-    if (isOccupied || isBlocked) {
+    if (isBlocked) {
+      fill = AppColors.lightSilver;
+      border = AppColors.lightSilver;
+      textColor = AppColors.secondaryText;
+    } else if (isBookedFemale) {
+      fill = isLockedOther
+          ? const Color(0xFFFDF2F8)
+          : const Color(0xFFFCE7F3);
+      border = const Color(0xFFDB2777);
+      textColor = const Color(0xFF9D174D);
+      statusDotColor = const Color(0xFFDB2777);
+    } else if (isBookedMale) {
+      fill = isLockedOther
+          ? const Color(0xFFEFF6FF)
+          : const Color(0xFFDBEAFE);
+      border = const Color(0xFF3B82F6);
+      textColor = const Color(0xFF1E40AF);
+      statusDotColor = const Color(0xFF2563EB);
+    } else if (isOccupied) {
       fill = AppColors.lightSilver;
       border = AppColors.lightSilver;
       textColor = AppColors.secondaryText;
@@ -150,6 +177,16 @@ class _SeatTile extends StatelessWidget {
       fill = AppColors.accentRed;
       border = AppColors.accentRed;
       textColor = Colors.white;
+      statusDotColor = null;
+    } else if (isRestrictedForViewer) {
+      fill = const Color(0xFFF3F4F6);
+      border = const Color(0xFFD1D5DB);
+      textColor = const Color(0xFF9CA3AF);
+    } else if (isRecommended) {
+      fill = const Color(0xFFECFDF5);
+      border = const Color(0xFF16A34A);
+      textColor = const Color(0xFF166534);
+      statusDotColor = const Color(0xFF16A34A);
     }
 
     return InkWell(
@@ -163,23 +200,46 @@ class _SeatTile extends StatelessWidget {
           duration: const Duration(milliseconds: 80),
           curve: Curves.easeOutCubic,
           width: isSleeper ? 58 : 48,
-          height: isSleeper ? 78 : 48,
-          padding: const EdgeInsets.all(4),
+          height: isSleeper ? 78 : 50,
+          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 3),
           decoration: BoxDecoration(
             color: fill,
             borderRadius: BorderRadius.circular(10),
-            border: Border.all(color: border, width: isSelected ? 2 : 1.4),
+            border: Border.all(
+              color: border,
+              width: (isSelected || isRecommended) ? 2 : 1.4,
+            ),
           ),
           child: Column(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text(
-                seat.seatNumber,
-                style: TextStyle(
-                  fontSize: 11.5,
-                  fontWeight: FontWeight.w700,
-                  color: textColor,
-                ),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Flexible(
+                    child: Text(
+                      seat.seatNumber,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 10.5,
+                        height: 1.05,
+                        fontWeight: FontWeight.w700,
+                        color: textColor,
+                      ),
+                    ),
+                  ),
+                  if (statusDotColor != null)
+                    Container(
+                      width: 6.5,
+                      height: 6.5,
+                      decoration: BoxDecoration(
+                        color: statusDotColor,
+                        shape: BoxShape.circle,
+                      ),
+                    )
+                  else if (isRestrictedForViewer)
+                    const Icon(Icons.lock_outline, size: 10, color: Color(0xFF9CA3AF)),
+                ],
               ),
               if (isSleeper)
                 Container(
@@ -190,18 +250,30 @@ class _SeatTile extends StatelessWidget {
                     borderRadius: BorderRadius.circular(4),
                   ),
                 ),
-              Text(
-                isBlocked
-                    ? 'Hold'
-                    : isOccupied
-                        ? 'Sold'
-                        : isLockedOther
-                            ? 'Held'
-                            : '₹${seat.price.round()}',
-                style: TextStyle(
-                  fontSize: 10,
-                  fontWeight: FontWeight.w600,
-                  color: textColor,
+              Flexible(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    isBlocked
+                        ? 'Hold'
+                        : isBookedFemale
+                            ? (isLockedOther ? 'F Held' : 'Female')
+                            : isBookedMale
+                                ? (isLockedOther ? 'M Held' : 'Male')
+                                : isOccupied
+                                    ? 'Sold'
+                                    : isLockedOther
+                                        ? 'Held'
+                                        : isRestrictedForViewer
+                                            ? 'Safe'
+                                            : '₹${seat.price.round()}',
+                    style: TextStyle(
+                      fontSize: 9.5,
+                      height: 1.05,
+                      fontWeight: FontWeight.w600,
+                      color: textColor,
+                    ),
+                  ),
                 ),
               ),
             ],
@@ -218,15 +290,16 @@ class SeatLegendBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Wrap(
-      spacing: 12,
+      spacing: 10,
       runSpacing: 6,
       alignment: WrapAlignment.center,
       children: const [
+        _LegendItem(color: Color(0xFFFCE7F3), border: Color(0xFFDB2777), label: 'Female Booked'),
+        _LegendItem(color: Color(0xFFDBEAFE), border: Color(0xFF3B82F6), label: 'Male Booked'),
+        _LegendItem(color: Colors.white, border: Color(0xFFDB2777), label: 'Women Reserved'),
         _LegendItem(color: Colors.white, border: AppColors.silverGrey, label: 'Available'),
+        _LegendItem(color: Color(0xFFECFDF5), border: Color(0xFF16A34A), label: 'Safe Match'),
         _LegendItem(color: AppColors.accentRed, border: AppColors.accentRed, label: 'Selected'),
-        _LegendItem(color: AppColors.lightSilver, border: AppColors.lightSilver, label: 'Booked'),
-        _LegendItem(color: Color(0x40E5A12B), border: AppColors.warning, label: 'Temp Lock'),
-        _LegendItem(color: Colors.white, border: Color(0xFFD81B60), label: 'Ladies'),
       ],
     );
   }

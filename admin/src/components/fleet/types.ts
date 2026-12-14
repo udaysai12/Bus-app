@@ -1,4 +1,4 @@
-export type FleetTab = 'coaches' | 'schedules' | 'routes' | 'crew';
+export type FleetTab = 'coaches' | 'schedules' | 'routes' | 'crew' | 'women-safety';
 
 export interface CoachFormValues {
   name: string;
@@ -17,6 +17,9 @@ export interface CoachFormValues {
   hasSleeper: boolean;
   hasSeater: boolean;
   womenFriendly: boolean;
+  womenAdjacencyRestricted: boolean;
+  womenAllowCompanionBooking: boolean;
+  womenPreferenceRequired: boolean;
   isActive: boolean;
   selectedAmenities: string[];
   cancellationPolicy: string;

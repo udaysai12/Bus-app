@@ -16,6 +16,7 @@ import '../../../authentication/authentication.dart';
 import '../../../search/search.dart';
 import '../../providers/seat_selection_provider.dart';
 import '../widgets/seat_map_2d_renderer.dart';
+import '../widgets/women_safety_bar.dart';
 
 class SeatSelectionScreen extends ConsumerStatefulWidget {
   const SeatSelectionScreen({super.key, required this.schedule});
@@ -165,8 +166,16 @@ class _SeatSelectionScreenState extends ConsumerState<SeatSelectionScreen> {
                             ),
                           ),
                         ),
+                      WomenSafetyBar(
+                        state: state,
+                        onSelectGender: notifier.setPassengerGender,
+                        onSelectPreference: notifier.setSafetyPreference,
+                        onToggleCompanion: notifier.setCompanionBooking,
+                        onSelectSuggestedSeat: notifier.selectSuggestedSeat,
+                        onDismissWarning: notifier.clearSafetyWarning,
+                      ),
                       const Padding(
-                        padding: EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                        padding: EdgeInsets.symmetric(horizontal: 16, vertical: 6),
                         child: SeatLegendBar(),
                       ),
                       Expanded(
@@ -185,11 +194,18 @@ class _SeatSelectionScreenState extends ConsumerState<SeatSelectionScreen> {
                                 onSeatTap: (seat) {
                                   final ok = notifier.toggleSeat(seat);
                                   if (!ok) {
-                                    ShowSnackBar.error(
-                                      seat.isSelectable
-                                          ? 'Maximum ${AppConstants.maxSeatsPerBooking} seats per booking'
-                                          : 'Seat ${seat.seatNumber} is currently unavailable',
-                                    );
+                                    final warning = ref
+                                        .read(seatSelectionProvider)
+                                        .activeSafetyWarning;
+                                    if (warning != null && warning.isNotEmpty) {
+                                      ShowSnackBar.warning(warning);
+                                    } else {
+                                      ShowSnackBar.error(
+                                        seat.isSelectable
+                                            ? 'Maximum ${AppConstants.maxSeatsPerBooking} seats per booking'
+                                            : 'Seat ${seat.seatNumber} is currently unavailable',
+                                      );
+                                    }
                                   }
                                 },
                               ),

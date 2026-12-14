@@ -178,7 +178,44 @@ class _BookingSummaryScreenState extends ConsumerState<BookingSummaryScreen> {
     if (ok) {
       AppNavigator.push(context, AppRoutes.payment);
     } else {
-      ShowSnackBar.error(ref.read(checkoutProvider).errorMessage ?? 'Could not create booking');
+      final errState = ref.read(checkoutProvider);
+      if (errState.isWomenSafetyConflict) {
+        await showDialog<void>(
+          context: context,
+          builder: (ctx) => AlertDialog(
+            title: const Text('Seat Revalidation Alert'),
+            content: Text(
+              errState.errorMessage ??
+                  'Seat availability or Women Safety adjacency changed before payment. Please pick an eligible seat.',
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: const Text('Stay Here'),
+              ),
+              ElevatedButton(
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppColors.accentRed,
+                  foregroundColor: Colors.white,
+                ),
+                onPressed: () {
+                  Navigator.pop(ctx);
+                  final schId = ref.read(seatSelectionProvider).scheduleId;
+                  if (schId.isNotEmpty) {
+                    ref
+                        .read(seatSelectionProvider.notifier)
+                        .loadSeats(schId, silent: true);
+                  }
+                  _returnToSeatSelection();
+                },
+                child: const Text('Choose Eligible Seat'),
+              ),
+            ],
+          ),
+        );
+      } else {
+        ShowSnackBar.error(errState.errorMessage ?? 'Could not create booking');
+      }
     }
   }
 

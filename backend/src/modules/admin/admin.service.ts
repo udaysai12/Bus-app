@@ -1550,6 +1550,9 @@ export async function createBusRecord(body: Record<string, unknown>, adminUserSu
       hasSleeper: body.hasSleeper !== false,
       hasSeater: Boolean(body.hasSeater),
       womenFriendly: body.womenFriendly !== false,
+      womenAdjacencyRestricted: body.womenAdjacencyRestricted !== false,
+      womenAllowCompanionBooking: body.womenAllowCompanionBooking !== false,
+      womenPreferenceRequired: Boolean(body.womenPreferenceRequired),
       rating,
       cancellationPolicy: cleanOptionalText(body.cancellationPolicy) ?? null,
       passengerPolicy: cleanOptionalText(body.passengerPolicy) ?? null,
@@ -1623,6 +1626,15 @@ export async function updateBusRecord(busId: string, body: Record<string, unknow
         ...(body.womenFriendly !== undefined
           ? { womenFriendly: Boolean(body.womenFriendly) }
           : {}),
+        ...(body.womenAdjacencyRestricted !== undefined
+          ? { womenAdjacencyRestricted: Boolean(body.womenAdjacencyRestricted) }
+          : {}),
+        ...(body.womenAllowCompanionBooking !== undefined
+          ? { womenAllowCompanionBooking: Boolean(body.womenAllowCompanionBooking) }
+          : {}),
+        ...(body.womenPreferenceRequired !== undefined
+          ? { womenPreferenceRequired: Boolean(body.womenPreferenceRequired) }
+          : {}),
         ...(rating !== undefined ? { rating } : {}),
         ...(body.cancellationPolicy !== undefined
           ? { cancellationPolicy: cleanOptionalText(body.cancellationPolicy) ?? null }
@@ -1667,4 +1679,376 @@ export async function updateBusRecord(busId: string, body: Record<string, unknow
 
   await invalidateFleetCaches(busId);
   return data;
+}
+
+export async function getWomenSafetyOverview(operatorId?: string | null) {
+  const [buses, schedules, safetyBookings, auditLogs] = await Promise.all([
+    prisma.bus.findMany({
+      where: { deletedAt: null, ...(operatorId ? { operatorId } : {}) },
+      select: {
+        id: true,
+        name: true,
+        busNumber: true,
+        serviceNumber: true,
+        womenFriendly: true,
+        womenAdjacencyRestricted: true,
+        womenAllowCompanionBooking: true,
+        womenPreferenceRequired: true,
+        operator: { select: { id: true, name: true } },
+        seatLayout: {
+          select: {
+            id: true,
+            name: true,
+            totalDecks: true,
+            rows: true,
+            columns: true,
+            seats: {
+              orderBy: [{ deck: 'asc' }, { row: 'asc' }, { column: 'asc' }],
+              select: {
+                id: true,
+                seatNumber: true,
+                deck: true,
+                row: true,
+                column: true,
+                seatType: true,
+                berthType: true,
+                objectType: true,
+                genderRestriction: true,
+              },
+            },
+          },
+        },
+      },
+      orderBy: { name: 'asc' },
+    }),
+    prisma.busSchedule.findMany({
+      where: {
+        isActive: true,
+        ...(operatorId ? { bus: { operatorId } } : {}),
+      },
+      select: {
+        id: true,
+        busId: true,
+        departureTime: true,
+        arrivalTime: true,
+        womenSafetyEnabled: true,
+        womenAdjacencyRestricted: true,
+        womenAllowCompanionBooking: true,
+        womenPreferenceRequired: true,
+        bus: {
+          select: {
+            id: true,
+            name: true,
+            busNumber: true,
+            womenFriendly: true,
+            womenAdjacencyRestricted: true,
+            womenAllowCompanionBooking: true,
+            womenPreferenceRequired: true,
+          },
+        },
+        route: {
+          select: {
+            originCity: { select: { name: true } },
+            destinationCity: { select: { name: true } },
+          },
+        },
+      },
+      orderBy: { departureTime: 'desc' },
+      take: 40,
+    }),
+    prisma.booking.findMany({
+      where: {
+        ...(operatorId ? { schedule: { bus: { operatorId } } } : {}),
+        OR: [
+          { safetyPreference: { not: null } },
+          { isCompanionBooking: true },
+          { safetyOverrideReason: { not: null } },
+          { passengers: { some: { gender: 'FEMALE' } } },
+        ],
+      },
+      select: {
+        id: true,
+        pnr: true,
+        bookingRef: true,
+        status: true,
+        safetyPreference: true,
+        isCompanionBooking: true,
+        safetyOverrideReason: true,
+        createdAt: true,
+        contactPhone: true,
+        schedule: {
+          select: {
+            id: true,
+            departureTime: true,
+            bus: { select: { name: true, busNumber: true } },
+            route: {
+              select: {
+                originCity: { select: { name: true } },
+                destinationCity: { select: { name: true } },
+              },
+            },
+          },
+        },
+        passengers: { select: { fullName: true, gender: true } },
+        seats: {
+          select: {
+            seat: { select: { seatNumber: true } },
+          },
+        },
+      },
+      orderBy: { createdAt: 'desc' },
+      take: 50,
+    }),
+    prisma.auditLog.findMany({
+      where: {
+        action: {
+          in: [
+            'UPDATE_BUS_WOMEN_SAFETY',
+            'UPDATE_SCHEDULE_WOMEN_SAFETY',
+            'ADMIN_WOMEN_SAFETY_OVERRIDE',
+          ],
+        },
+      },
+      include: {
+        adminUser: {
+          include: {
+            user: {
+              select: {
+                email: true,
+                profile: { select: { fullName: true } },
+              },
+            },
+          },
+        },
+      },
+      orderBy: { createdAt: 'desc' },
+      take: 50,
+    }),
+  ]);
+
+  return { buses, schedules, safetyBookings, auditLogs };
+}
+
+export async function updateBusWomenSafety(
+  busId: string,
+  body: {
+    womenFriendly?: boolean;
+    womenAdjacencyRestricted?: boolean;
+    womenAllowCompanionBooking?: boolean;
+    womenPreferenceRequired?: boolean;
+    womenReservedSeatIds?: string[];
+  },
+  adminSub: string
+) {
+  const existing = await prisma.bus.findFirst({
+    where: { id: busId, deletedAt: null },
+    select: { id: true, seatLayoutId: true },
+  });
+  if (!existing) throw new NotFoundError('Bus not found');
+
+  const updated = await prisma.$transaction(async (tx) => {
+    const bus = await tx.bus.update({
+      where: { id: busId },
+      data: {
+        ...(body.womenFriendly !== undefined
+          ? { womenFriendly: Boolean(body.womenFriendly) }
+          : {}),
+        ...(body.womenAdjacencyRestricted !== undefined
+          ? { womenAdjacencyRestricted: Boolean(body.womenAdjacencyRestricted) }
+          : {}),
+        ...(body.womenAllowCompanionBooking !== undefined
+          ? { womenAllowCompanionBooking: Boolean(body.womenAllowCompanionBooking) }
+          : {}),
+        ...(body.womenPreferenceRequired !== undefined
+          ? { womenPreferenceRequired: Boolean(body.womenPreferenceRequired) }
+          : {}),
+      },
+    });
+
+    if (Array.isArray(body.womenReservedSeatIds)) {
+      const reservedSet = new Set(body.womenReservedSeatIds.map(String));
+      await tx.seat.updateMany({
+        where: { layoutId: existing.seatLayoutId, objectType: 'SEAT' },
+        data: { genderRestriction: GenderRestriction.NONE },
+      });
+      if (reservedSet.size > 0) {
+        await tx.seat.updateMany({
+          where: {
+            layoutId: existing.seatLayoutId,
+            objectType: 'SEAT',
+            id: { in: Array.from(reservedSet) },
+          },
+          data: { genderRestriction: GenderRestriction.FEMALE_ONLY },
+        });
+      }
+    }
+
+    return tx.bus.findUniqueOrThrow({
+      where: { id: bus.id },
+      include: {
+        seatLayout: {
+          include: {
+            seats: { orderBy: [{ deck: 'asc' }, { row: 'asc' }, { column: 'asc' }] },
+          },
+        },
+      },
+    });
+  });
+
+  const adminId = await resolveAdminId(adminSub);
+  if (adminId) {
+    await logAdminAction(adminId, 'UPDATE_BUS_WOMEN_SAFETY', 'Bus', busId, {
+      womenFriendly: updated.womenFriendly,
+      womenAdjacencyRestricted: updated.womenAdjacencyRestricted,
+      womenAllowCompanionBooking: updated.womenAllowCompanionBooking,
+      womenPreferenceRequired: updated.womenPreferenceRequired,
+      womenReservedCount: Array.isArray(body.womenReservedSeatIds)
+        ? body.womenReservedSeatIds.length
+        : undefined,
+    });
+  }
+
+  await invalidateFleetCaches(busId);
+  return updated;
+}
+
+export async function updateScheduleWomenSafety(
+  scheduleId: string,
+  body: {
+    womenSafetyEnabled?: boolean | null;
+    womenAdjacencyRestricted?: boolean | null;
+    womenAllowCompanionBooking?: boolean | null;
+    womenPreferenceRequired?: boolean | null;
+  },
+  adminSub: string
+) {
+  const existing = await prisma.busSchedule.findUnique({ where: { id: scheduleId } });
+  if (!existing) throw new NotFoundError('Bus schedule not found');
+
+  const toTriState = (v: unknown): boolean | null | undefined => {
+    if (v === undefined) return undefined;
+    if (v === null) return null;
+    return Boolean(v);
+  };
+
+  const updated = await prisma.busSchedule.update({
+    where: { id: scheduleId },
+    data: {
+      ...(body.womenSafetyEnabled !== undefined
+        ? { womenSafetyEnabled: toTriState(body.womenSafetyEnabled) }
+        : {}),
+      ...(body.womenAdjacencyRestricted !== undefined
+        ? { womenAdjacencyRestricted: toTriState(body.womenAdjacencyRestricted) }
+        : {}),
+      ...(body.womenAllowCompanionBooking !== undefined
+        ? { womenAllowCompanionBooking: toTriState(body.womenAllowCompanionBooking) }
+        : {}),
+      ...(body.womenPreferenceRequired !== undefined
+        ? { womenPreferenceRequired: toTriState(body.womenPreferenceRequired) }
+        : {}),
+    },
+  });
+
+  const adminId = await resolveAdminId(adminSub);
+  if (adminId) {
+    await logAdminAction(adminId, 'UPDATE_SCHEDULE_WOMEN_SAFETY', 'BusSchedule', scheduleId, {
+      womenSafetyEnabled: updated.womenSafetyEnabled,
+      womenAdjacencyRestricted: updated.womenAdjacencyRestricted,
+      womenAllowCompanionBooking: updated.womenAllowCompanionBooking,
+      womenPreferenceRequired: updated.womenPreferenceRequired,
+    });
+  }
+
+  await invalidateFleetCaches(updated.busId);
+  return updated;
+}
+
+export async function applyWomenSafetyOverride(
+  scheduleId: string,
+  body: {
+    actionType:
+      | 'APPROVE_BOOKING_OVERRIDE'
+      | 'MARK_SEAT_WOMEN_RESERVED'
+      | 'CLEAR_SEAT_WOMEN_RESERVED'
+      | 'RELEASE_SEAT_BLOCKS';
+    seatId?: string;
+    bookingId?: string;
+    reason: string;
+  },
+  adminSub: string
+) {
+  const reason = String(body.reason ?? '').trim();
+  if (reason.length < 5) {
+    throw new BadRequestError(
+      'Authorized safety override requires a detailed reason (minimum 5 characters)',
+      'OVERRIDE_REASON_REQUIRED'
+    );
+  }
+
+  const schedule = await prisma.busSchedule.findUnique({
+    where: { id: scheduleId },
+    include: { bus: true },
+  });
+  if (!schedule) throw new NotFoundError('Bus schedule not found');
+
+  let affectedEntityId = scheduleId;
+  if (body.actionType === 'APPROVE_BOOKING_OVERRIDE') {
+    if (!body.bookingId) {
+      throw new BadRequestError('bookingId is required for APPROVE_BOOKING_OVERRIDE');
+    }
+    const updatedBooking = await prisma.booking.update({
+      where: { id: body.bookingId },
+      data: { safetyOverrideReason: reason },
+    });
+    affectedEntityId = updatedBooking.id;
+  } else if (
+    body.actionType === 'MARK_SEAT_WOMEN_RESERVED' ||
+    body.actionType === 'CLEAR_SEAT_WOMEN_RESERVED'
+  ) {
+    if (!body.seatId) {
+      throw new BadRequestError('seatId is required for seat reservation restriction override');
+    }
+    const updatedSeat = await prisma.seat.update({
+      where: { id: body.seatId },
+      data: {
+        genderRestriction:
+          body.actionType === 'MARK_SEAT_WOMEN_RESERVED'
+            ? GenderRestriction.FEMALE_ONLY
+            : GenderRestriction.NONE,
+      },
+    });
+    affectedEntityId = updatedSeat.id;
+  } else if (body.actionType === 'RELEASE_SEAT_BLOCKS') {
+    if (!body.seatId) {
+      throw new BadRequestError('seatId is required for RELEASE_SEAT_BLOCKS');
+    }
+    await prisma.seatBlock.updateMany({
+      where: { scheduleId, seatId: body.seatId, status: SeatBlockStatus.ACTIVE },
+      data: { status: SeatBlockStatus.RELEASED, releasedAt: new Date() },
+    });
+    emitSeatEvent('seat:released', scheduleId, [body.seatId], {
+      reason: 'WOMEN_SAFETY_OVERRIDE',
+    });
+    affectedEntityId = body.seatId;
+  }
+
+  const adminId = await resolveAdminId(adminSub);
+  if (adminId) {
+    await logAdminAction(adminId, 'ADMIN_WOMEN_SAFETY_OVERRIDE', 'BusSchedule', scheduleId, {
+      actionType: body.actionType,
+      seatId: body.seatId ?? null,
+      bookingId: body.bookingId ?? null,
+      affectedEntityId,
+      reason,
+    });
+  }
+
+  await invalidateFleetCaches(schedule.busId);
+  return {
+    scheduleId,
+    actionType: body.actionType,
+    affectedEntityId,
+    reason,
+    logged: Boolean(adminId),
+  };
 }

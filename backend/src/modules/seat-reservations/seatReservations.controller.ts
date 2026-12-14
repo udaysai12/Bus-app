@@ -6,11 +6,21 @@ export async function getSeats(req: Request, res: Response, next: NextFunction):
   try {
     const fromStopOrder = req.query.fromStopOrder ? Number(req.query.fromStopOrder) : undefined;
     const toStopOrder = req.query.toStopOrder ? Number(req.query.toStopOrder) : undefined;
+    const passengerGender =
+      typeof req.query.passengerGender === 'string' ? req.query.passengerGender : undefined;
+    const safetyPreference =
+      typeof req.query.safetyPreference === 'string' ? req.query.safetyPreference : undefined;
+    const isCompanionBooking = req.query.isCompanionBooking === 'true';
     const data = await seatService.getScheduleSeats(
       String(req.params.scheduleId),
       req.user?.sub,
       fromStopOrder,
-      toStopOrder
+      toStopOrder,
+      {
+        passengerGender: passengerGender as any,
+        safetyPreference: safetyPreference as any,
+        isCompanionBooking,
+      }
     );
     sendSuccess(res, data, 'Seat layout retrieved');
   } catch (err) {
@@ -28,7 +38,13 @@ export async function reserve(req: Request, res: Response, next: NextFunction): 
       req.body.seatIds,
       idempotencyKey,
       req.body.fromStopOrder,
-      req.body.toStopOrder
+      req.body.toStopOrder,
+      {
+        passengerGender: req.body.passengerGender,
+        passengerGenders: req.body.passengerGenders,
+        safetyPreference: req.body.safetyPreference,
+        isCompanionBooking: req.body.isCompanionBooking,
+      }
     );
     sendSuccess(res, data, 'Seats temporarily reserved', 201);
   } catch (err) {

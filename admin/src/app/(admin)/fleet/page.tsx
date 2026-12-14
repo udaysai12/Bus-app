@@ -11,6 +11,7 @@ import { ScheduleFormCard } from '@/components/fleet/ScheduleFormCard';
 import { SchedulesTable } from '@/components/fleet/SchedulesTable';
 import { RouteTimelineManager } from '@/components/fleet/RouteTimelineManager';
 import { QuickCreateCrewModal } from '@/components/fleet/QuickCreateCrewModal';
+import { WomenSafetyPanel } from '@/components/fleet/WomenSafetyPanel';
 import {
   AMENITY_PRESETS,
   CoachFormValues,
@@ -50,6 +51,9 @@ function createInitialCoachForm(operatorId = '', seatLayoutId = '', seatsCount =
     hasSleeper: true,
     hasSeater: false,
     womenFriendly: true,
+    womenAdjacencyRestricted: true,
+    womenAllowCompanionBooking: true,
+    womenPreferenceRequired: false,
     isActive: true,
     selectedAmenities: ['WIFI', 'CHARGING', 'WATER_BOTTLE', 'LIVE_TRACKING'],
     cancellationPolicy: DEFAULT_CANCELLATION_POLICY,
@@ -236,6 +240,9 @@ export default function FleetPage() {
       hasSleeper: Boolean(bus.hasSleeper),
       hasSeater: Boolean(bus.hasSeater),
       womenFriendly: Boolean(bus.womenFriendly ?? true),
+      womenAdjacencyRestricted: Boolean(bus.womenAdjacencyRestricted ?? true),
+      womenAllowCompanionBooking: Boolean(bus.womenAllowCompanionBooking ?? true),
+      womenPreferenceRequired: Boolean(bus.womenPreferenceRequired ?? false),
       isActive: bus.isActive !== false,
       selectedAmenities: existingAmenities,
       cancellationPolicy: String(
@@ -280,6 +287,9 @@ export default function FleetPage() {
       hasSleeper: coachForm.hasSleeper,
       hasSeater: coachForm.hasSeater,
       womenFriendly: coachForm.womenFriendly,
+      womenAdjacencyRestricted: coachForm.womenAdjacencyRestricted,
+      womenAllowCompanionBooking: coachForm.womenAllowCompanionBooking,
+      womenPreferenceRequired: coachForm.womenPreferenceRequired,
       isActive: coachForm.isActive,
       cancellationPolicy: coachForm.cancellationPolicy.trim() || null,
       passengerPolicy: coachForm.passengerPolicy.trim() || null,
@@ -571,7 +581,18 @@ export default function FleetPage() {
                     : 'bg-transparent text-[#555A60] hover:text-[#24272B]'
                 }`}
               >
-                Daily Crew & Buses
+                Daily Crew &amp; Buses
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveTab('women-safety')}
+                className={`cursor-pointer rounded-full border-0 px-3.5 py-1.5 text-xs font-semibold transition ${
+                  activeTab === 'women-safety'
+                    ? 'bg-[#BE185D] text-white'
+                    : 'bg-transparent text-[#BE185D] hover:bg-[#FDF2F8]'
+                }`}
+              >
+                Women Safety
               </button>
             </div>
 
@@ -680,6 +701,10 @@ export default function FleetPage() {
             onAddDroppingPoint={handleAddDroppingPoint}
             onDeleteDroppingPoint={handleDeleteDroppingPoint}
             onSaveStopsTimeline={handleSaveStopsTimeline}
+          />
+        ) : activeTab === 'women-safety' ? (
+          <WomenSafetyPanel
+            onNotify={(tone, text) => setNotice({ tone, text })}
           />
         ) : (
           <SchedulesTable

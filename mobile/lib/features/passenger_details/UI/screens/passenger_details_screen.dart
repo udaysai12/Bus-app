@@ -79,6 +79,12 @@ class _PassengerDetailsScreenState extends ConsumerState<PassengerDetailsScreen>
     _phoneCtrl.text = user?.phone ?? '+919876543210';
     _emailCtrl.text = user?.email ?? '';
 
+    final seatState = ref.read(seatSelectionProvider);
+    final preferredDefaultGender = (seatState.passengerGender == 'FEMALE' ||
+            seatState.passengerGender == 'MALE' ||
+            seatState.passengerGender == 'OTHER')
+        ? seatState.passengerGender!
+        : 'MALE';
     final seats = ref.read(seatSelectionProvider.notifier).selectedSeats;
     _nameCtrls = List.generate(
       seats.length,
@@ -87,7 +93,9 @@ class _PassengerDetailsScreenState extends ConsumerState<PassengerDetailsScreen>
     _ageCtrls = List.generate(seats.length, (_) => TextEditingController());
     _genders = List.generate(
       seats.length,
-      (i) => seats[i].genderRestriction == 'FEMALE_ONLY' ? 'FEMALE' : 'MALE',
+      (i) => seats[i].genderRestriction == 'FEMALE_ONLY'
+          ? 'FEMALE'
+          : preferredDefaultGender,
     );
     _ensureFocusHelpers(seats.length);
     _loadSaved();
@@ -172,10 +180,18 @@ class _PassengerDetailsScreenState extends ConsumerState<PassengerDetailsScreen>
       );
     });
 
+    final seatState = ref.read(seatSelectionProvider);
+    final hasFemale = drafts.any((p) => p.gender == 'FEMALE');
+    final hasMale = drafts.any((p) => p.gender == 'MALE');
+    final companionBooking =
+        seatState.isCompanionBooking || (hasFemale && hasMale);
+
     ref.read(checkoutProvider.notifier).setPassengers(
           passengers: drafts,
           contactPhone: _phoneCtrl.text.trim(),
           contactEmail: _emailCtrl.text.trim(),
+          safetyPreference: seatState.safetyPreference,
+          isCompanionBooking: companionBooking,
         );
     AppNavigator.push(context, AppRoutes.bookingSummary);
   }

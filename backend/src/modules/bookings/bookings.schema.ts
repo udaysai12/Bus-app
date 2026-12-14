@@ -22,6 +22,10 @@ export const createBookingSchema = z.object({
   fareQuoteId: z.string().uuid().optional(),
   roundTripGroupId: z.string().uuid().optional(),
   idempotencyKey: z.string().min(6).max(128).optional(),
+  safetyPreference: z
+    .enum(['PREFER_NEAR_FEMALE', 'PREFER_WOMEN_RESERVED', 'NO_PREFERENCE'])
+    .optional(),
+  isCompanionBooking: z.boolean().optional(),
   passengers: z.array(passengerInputSchema).min(1).max(6),
 });
 

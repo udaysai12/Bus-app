@@ -24,6 +24,12 @@ class SeatSelectionState {
     this.remainingSeconds = 0,
     this.liveNotice,
     this.errorMessage,
+    this.safetyPolicy = const WomenSafetyPolicyModel(),
+    this.passengerGender,
+    this.safetyPreference,
+    this.isCompanionBooking = false,
+    this.suggestedSeatIds = const [],
+    this.activeSafetyWarning,
   });
 
   final bool isLoading;
@@ -40,6 +46,12 @@ class SeatSelectionState {
   final int remainingSeconds;
   final String? liveNotice;
   final String? errorMessage;
+  final WomenSafetyPolicyModel safetyPolicy;
+  final String? passengerGender;
+  final String? safetyPreference;
+  final bool isCompanionBooking;
+  final List<String> suggestedSeatIds;
+  final String? activeSafetyWarning;
 
   SeatSelectionState copyWith({
     bool? isLoading,
@@ -58,6 +70,15 @@ class SeatSelectionState {
     String? liveNotice,
     bool clearLiveNotice = false,
     String? errorMessage,
+    WomenSafetyPolicyModel? safetyPolicy,
+    String? passengerGender,
+    bool clearPassengerGender = false,
+    String? safetyPreference,
+    bool clearSafetyPreference = false,
+    bool? isCompanionBooking,
+    List<String>? suggestedSeatIds,
+    String? activeSafetyWarning,
+    bool clearSafetyWarning = false,
   }) {
     return SeatSelectionState(
       isLoading: isLoading ?? this.isLoading,
@@ -74,6 +95,18 @@ class SeatSelectionState {
       remainingSeconds: clearReservation ? 0 : (remainingSeconds ?? this.remainingSeconds),
       liveNotice: clearLiveNotice ? null : (liveNotice ?? this.liveNotice),
       errorMessage: errorMessage,
+      safetyPolicy: safetyPolicy ?? this.safetyPolicy,
+      passengerGender: clearPassengerGender
+          ? null
+          : (passengerGender ?? this.passengerGender),
+      safetyPreference: clearSafetyPreference
+          ? null
+          : (safetyPreference ?? this.safetyPreference),
+      isCompanionBooking: isCompanionBooking ?? this.isCompanionBooking,
+      suggestedSeatIds: suggestedSeatIds ?? this.suggestedSeatIds,
+      activeSafetyWarning: clearSafetyWarning
+          ? null
+          : (activeSafetyWarning ?? this.activeSafetyWarning),
     );
   }
 }
@@ -146,52 +179,117 @@ class SeatSelectionNotifier extends Notifier<SeatSelectionState> {
     _socket.joinSchedule(scheduleId);
   }
 
-  Future<void> loadSeats(String scheduleId) async {
-    _cancelTimer();
-    state = SeatSelectionState(
-      isLoading: true,
-      scheduleId: scheduleId,
-      isLiveConnected: _socket.isConnected,
-    );
-    // Start Socket.IO handshake & room join immediately in parallel with seat map fetch.
-    unawaited(_connectAndJoinSocket(scheduleId));
+  Future<void> loadSeats(String scheduleId, {bool silent = false}) async {
+    final isSameSchedule = silent && state.scheduleId == scheduleId && state.layout != null;
+    if (!isSameSchedule) {
+      _cancelTimer();
+      state = SeatSelectionState(
+        isLoading: true,
+        scheduleId: scheduleId,
+        isLiveConnected: _socket.isConnected,
+        passengerGender: state.passengerGender,
+        safetyPreference: state.safetyPreference,
+        isCompanionBooking: state.isCompanionBooking,
+      );
+      // Start Socket.IO handshake & room join immediately in parallel with seat map fetch.
+      unawaited(_connectAndJoinSocket(scheduleId));
+    }
     try {
-      final result = await _repo.fetchScheduleSeats(scheduleId);
+      final result = await _repo.fetchScheduleSeats(
+        scheduleId,
+        passengerGender: state.passengerGender,
+        safetyPreference: state.safetyPreference,
+        isCompanionBooking: state.isCompanionBooking,
+      );
       final preLockedSeats = result.seats
           .where((s) => s.availability == SeatAvailability.lockedByMe)
           .toList();
       final preLockedIds = preLockedSeats.map((s) => s.id).toSet();
+      final mergedSelectedIds = isSameSchedule
+          ? state.selectedSeatIds
+              .where((id) {
+                final seat = result.seats.where((s) => s.id == id).firstOrNull;
+                return seat != null && seat.isSelectable && seat.safetyEligible;
+              })
+              .toSet()
+          : preLockedIds;
       final restoredGroupId = preLockedSeats
           .map((s) => s.reservationGroupId)
           .whereType<String>()
-          .firstOrNull;
+          .firstOrNull ??
+          (isSameSchedule ? state.reservationId : null);
       final restoredExpiry = preLockedSeats
           .map((s) => s.lockedUntil)
           .whereType<DateTime>()
-          .firstOrNull;
+          .firstOrNull ??
+          (isSameSchedule ? state.expiresAt : null);
       final remaining = restoredExpiry != null
           ? restoredExpiry.difference(DateTime.now()).inSeconds.clamp(0, 3600)
           : 0;
 
-      _lastSyncedSeatIds = Set<String>.from(preLockedIds);
+      if (!isSameSchedule) {
+        _lastSyncedSeatIds = Set<String>.from(preLockedIds);
+      }
 
       state = state.copyWith(
         isLoading: false,
         layout: result.layout,
         seats: result.seats,
-        selectedSeatIds: preLockedIds,
+        safetyPolicy: result.safetyPolicy,
+        suggestedSeatIds: result.suggestedSeatIds,
+        selectedSeatIds: mergedSelectedIds,
         reservationId: restoredGroupId,
         expiresAt: restoredExpiry,
         remainingSeconds: remaining,
       );
 
-      if (restoredExpiry != null && preLockedIds.isNotEmpty) {
+      if (!isSameSchedule && restoredExpiry != null && preLockedIds.isNotEmpty) {
         _syncCountdownTimer(restoredExpiry);
       }
       // Refresh socket auth in case Dio refreshed the access token during fetchScheduleSeats.
-      unawaited(_connectAndJoinSocket(scheduleId));
+      if (!isSameSchedule) {
+        unawaited(_connectAndJoinSocket(scheduleId));
+      }
     } catch (e) {
       state = state.copyWith(isLoading: false, errorMessage: e.toString());
+    }
+  }
+
+  Future<void> setPassengerGender(String gender) async {
+    final clearPref = gender != 'FEMALE';
+    state = state.copyWith(
+      passengerGender: gender,
+      clearSafetyPreference: clearPref,
+      clearSafetyWarning: true,
+    );
+    if (state.scheduleId.isNotEmpty) {
+      await loadSeats(state.scheduleId, silent: true);
+    }
+  }
+
+  Future<void> setSafetyPreference(String preference) async {
+    state = state.copyWith(
+      safetyPreference: preference,
+      clearSafetyWarning: true,
+    );
+    if (state.scheduleId.isNotEmpty) {
+      await loadSeats(state.scheduleId, silent: true);
+    }
+  }
+
+  Future<void> setCompanionBooking(bool value) async {
+    state = state.copyWith(
+      isCompanionBooking: value,
+      clearSafetyWarning: true,
+    );
+    if (state.scheduleId.isNotEmpty) {
+      await loadSeats(state.scheduleId, silent: true);
+    }
+  }
+
+  void clearSafetyWarning() {
+    if (state.activeSafetyWarning != null) {
+      state = state.copyWith(clearSafetyWarning: true);
     }
   }
 
@@ -278,6 +376,10 @@ class SeatSelectionNotifier extends Notifier<SeatSelectionState> {
       clearReservation: clearReservation,
       liveNotice: notice,
     );
+
+    if (event == 'seat:booked' || event == 'seat:released' || lockedByOther) {
+      unawaited(loadSeats(expectedScheduleId, silent: true));
+    }
   }
 
   void clearLiveNotice() {
@@ -289,6 +391,28 @@ class SeatSelectionNotifier extends Notifier<SeatSelectionState> {
   void setDeck(String deck) => state = state.copyWith(activeDeck: deck);
 
   bool toggleSeat(SeatModel seat) {
+    if (!seat.isSelectable) return false;
+    final alreadySelected = state.selectedSeatIds.contains(seat.id);
+    if (!alreadySelected && !seat.safetyEligible) {
+      state = state.copyWith(
+        activeSafetyWarning: seat.safetyReason ??
+            'This seat is restricted under Women Safety policy. Choose an eligible alternative seat.',
+      );
+      return false;
+    }
+    if (!alreadySelected &&
+        seat.safetyWarning != null &&
+        seat.safetyWarning!.isNotEmpty &&
+        state.passengerGender == 'FEMALE' &&
+        state.safetyPolicy.womenFriendlyEnabled &&
+        state.safetyPolicy.preferenceRequired &&
+        state.suggestedSeatIds.isNotEmpty &&
+        !state.suggestedSeatIds.contains(seat.id)) {
+      state = state.copyWith(
+        activeSafetyWarning: seat.safetyWarning,
+      );
+      return false;
+    }
     if (!_service.canSelectSeat(seat, state.selectedSeatIds)) return false;
     final next = _service.toggleSeat(seat, state.selectedSeatIds);
     final isAdding = next.contains(seat.id);
@@ -305,6 +429,8 @@ class SeatSelectionNotifier extends Notifier<SeatSelectionState> {
       selectedSeatIds: next,
       seats: optimisticSeats,
       clearLiveNotice: true,
+      activeSafetyWarning: isAdding ? seat.safetyWarning : null,
+      clearSafetyWarning: !isAdding || seat.safetyWarning == null,
       errorMessage: null,
     );
 
@@ -317,6 +443,12 @@ class SeatSelectionNotifier extends Notifier<SeatSelectionState> {
       unawaited(_scheduleRealtimeSync());
     }
     return true;
+  }
+
+  bool selectSuggestedSeat(String seatId) {
+    final target = state.seats.where((s) => s.id == seatId).firstOrNull;
+    if (target == null) return false;
+    return toggleSeat(target);
   }
 
   Future<void> _scheduleRealtimeSync() async {
@@ -364,6 +496,9 @@ class SeatSelectionNotifier extends Notifier<SeatSelectionState> {
         final res = await _repo.reserveSeats(
           scheduleId: scheduleId,
           seatIds: targetIds.toList(),
+          passengerGender: state.passengerGender,
+          safetyPreference: state.safetyPreference,
+          isCompanionBooking: state.isCompanionBooking,
         );
         if (state.scheduleId != scheduleId) continue;
 
@@ -393,9 +528,10 @@ class SeatSelectionNotifier extends Notifier<SeatSelectionState> {
         state = state.copyWith(
           isSyncingHold: false,
           liveNotice: e.toString(),
+          activeSafetyWarning: e.toString(),
           errorMessage: e.toString(),
         );
-        await loadSeats(scheduleId);
+        await loadSeats(scheduleId, silent: true);
         return;
       }
     } while (_syncQueued);
@@ -408,6 +544,17 @@ class SeatSelectionNotifier extends Notifier<SeatSelectionState> {
 
   Future<bool> lockSelectedSeats() async {
     if (state.selectedSeatIds.isEmpty) return false;
+    if (state.safetyPolicy.womenFriendlyEnabled &&
+        state.safetyPolicy.preferenceRequired &&
+        state.passengerGender == 'FEMALE' &&
+        (state.safetyPreference == null || state.safetyPreference!.isEmpty)) {
+      const msg = 'Please select a Women Safety preference before continuing.';
+      state = state.copyWith(
+        activeSafetyWarning: msg,
+        errorMessage: msg,
+      );
+      return false;
+    }
     if (_inFlightSync != null) {
       await _inFlightSync;
     } else if (!_setsEqual(_lastSyncedSeatIds, state.selectedSeatIds)) {
@@ -430,18 +577,27 @@ class SeatSelectionNotifier extends Notifier<SeatSelectionState> {
       final res = await _repo.reserveSeats(
         scheduleId: state.scheduleId,
         seatIds: currentIds.toList(),
+        passengerGender: state.passengerGender,
+        safetyPreference: state.safetyPreference,
+        isCompanionBooking: state.isCompanionBooking,
       );
       _lastSyncedSeatIds = Set<String>.from(currentIds);
       state = state.copyWith(
         isReserving: false,
         reservationId: res.reservationId,
         expiresAt: res.expiresAt,
+        activeSafetyWarning:
+            res.safetyWarnings.isNotEmpty ? res.safetyWarnings.join(' ') : state.activeSafetyWarning,
       );
       _syncCountdownTimer(res.expiresAt);
       return true;
     } catch (e) {
-      state = state.copyWith(isReserving: false, errorMessage: e.toString());
-      await loadSeats(state.scheduleId);
+      state = state.copyWith(
+        isReserving: false,
+        activeSafetyWarning: e.toString(),
+        errorMessage: e.toString(),
+      );
+      await loadSeats(state.scheduleId, silent: true);
       return false;
     }
   }

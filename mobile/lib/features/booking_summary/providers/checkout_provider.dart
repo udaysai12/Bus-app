@@ -41,6 +41,8 @@ class CheckoutState {
     this.contactEmail = '',
     this.couponCode,
     this.discountAmount = 0,
+    this.safetyPreference,
+    this.isCompanionBooking = false,
     this.createdBooking,
     this.paymentOrder,
     this.isSubmitting = false,
@@ -56,6 +58,8 @@ class CheckoutState {
   final String contactEmail;
   final String? couponCode;
   final double discountAmount;
+  final String? safetyPreference;
+  final bool isCompanionBooking;
   final Map<String, dynamic>? createdBooking;
   final Map<String, dynamic>? paymentOrder;
   final bool isSubmitting;
@@ -65,6 +69,13 @@ class CheckoutState {
   bool get isReservationExpired =>
       errorCode == 'RESERVATION_EXPIRED' ||
       (errorMessage?.toLowerCase().contains('expired') ?? false);
+
+  bool get isWomenSafetyConflict =>
+      errorCode == 'WOMEN_SAFETY_ADJACENCY_RESTRICTED' ||
+      errorCode == 'WOMEN_RESERVED_SEAT' ||
+      errorCode == 'WOMEN_SAFETY_PREFERENCE_MISMATCH' ||
+      errorCode == 'WOMEN_SAFETY_PREFERENCE_REQUIRED' ||
+      errorCode == 'SEAT_UNAVAILABLE';
 
   CheckoutState copyWith({
     BusScheduleModel? schedule,
@@ -76,6 +87,8 @@ class CheckoutState {
     String? couponCode,
     bool clearCoupon = false,
     double? discountAmount,
+    String? safetyPreference,
+    bool? isCompanionBooking,
     Map<String, dynamic>? createdBooking,
     Map<String, dynamic>? paymentOrder,
     bool? isSubmitting,
@@ -91,6 +104,8 @@ class CheckoutState {
       contactEmail: contactEmail ?? this.contactEmail,
       couponCode: clearCoupon ? null : (couponCode ?? this.couponCode),
       discountAmount: discountAmount ?? this.discountAmount,
+      safetyPreference: safetyPreference ?? this.safetyPreference,
+      isCompanionBooking: isCompanionBooking ?? this.isCompanionBooking,
       createdBooking: createdBooking ?? this.createdBooking,
       paymentOrder: paymentOrder ?? this.paymentOrder,
       isSubmitting: isSubmitting ?? this.isSubmitting,
@@ -122,11 +137,15 @@ class CheckoutNotifier extends Notifier<CheckoutState> {
     required List<PassengerDraft> passengers,
     required String contactPhone,
     required String contactEmail,
+    String? safetyPreference,
+    bool isCompanionBooking = false,
   }) {
     state = state.copyWith(
       passengers: passengers,
       contactPhone: contactPhone,
       contactEmail: contactEmail,
+      safetyPreference: safetyPreference,
+      isCompanionBooking: isCompanionBooking,
     );
   }
 
@@ -168,6 +187,9 @@ class CheckoutNotifier extends Notifier<CheckoutState> {
         'contactPhone': state.contactPhone,
         'contactEmail': state.contactEmail,
         if (state.couponCode != null) 'couponCode': state.couponCode,
+        if (state.safetyPreference != null)
+          'safetyPreference': state.safetyPreference,
+        'isCompanionBooking': state.isCompanionBooking,
         'passengers': state.passengers.map((p) => p.toJson()).toList(),
       });
       final order = await _repo.createPaymentOrder(booking['id'].toString());

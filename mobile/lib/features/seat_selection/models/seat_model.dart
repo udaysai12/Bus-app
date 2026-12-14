@@ -46,6 +46,30 @@ class SeatLayout3D {
   }
 }
 
+class WomenSafetyPolicyModel {
+  const WomenSafetyPolicyModel({
+    this.womenFriendlyEnabled = true,
+    this.adjacencyRestricted = true,
+    this.allowCompanionBooking = true,
+    this.preferenceRequired = false,
+  });
+
+  final bool womenFriendlyEnabled;
+  final bool adjacencyRestricted;
+  final bool allowCompanionBooking;
+  final bool preferenceRequired;
+
+  factory WomenSafetyPolicyModel.fromJson(Map<String, dynamic>? json) {
+    if (json == null) return const WomenSafetyPolicyModel();
+    return WomenSafetyPolicyModel(
+      womenFriendlyEnabled: json['womenFriendlyEnabled'] != false,
+      adjacencyRestricted: json['adjacencyRestricted'] != false,
+      allowCompanionBooking: json['allowCompanionBooking'] != false,
+      preferenceRequired: json['preferenceRequired'] == true,
+    );
+  }
+}
+
 class SeatModel {
   const SeatModel({
     required this.id,
@@ -64,6 +88,13 @@ class SeatModel {
     this.blockReason,
     this.lockedUntil,
     this.reservationGroupId,
+    this.bookedByGender,
+    this.isWomenReserved = false,
+    this.safetyEligible = true,
+    this.safetyRecommended = false,
+    this.matchesPreference = true,
+    this.safetyReason,
+    this.safetyWarning,
   });
 
   final String id;
@@ -82,6 +113,13 @@ class SeatModel {
   final String? blockReason;
   final DateTime? lockedUntil;
   final String? reservationGroupId;
+  final String? bookedByGender;
+  final bool isWomenReserved;
+  final bool safetyEligible;
+  final bool safetyRecommended;
+  final bool matchesPreference;
+  final String? safetyReason;
+  final String? safetyWarning;
 
   bool get isSelectable =>
       objectType == 'SEAT' &&
@@ -92,6 +130,13 @@ class SeatModel {
     DateTime? lockedUntil,
     bool clearLockedUntil = false,
     String? reservationGroupId,
+    String? bookedByGender,
+    bool? isWomenReserved,
+    bool? safetyEligible,
+    bool? safetyRecommended,
+    bool? matchesPreference,
+    String? safetyReason,
+    String? safetyWarning,
   }) {
     return SeatModel(
       id: id,
@@ -112,6 +157,13 @@ class SeatModel {
       reservationGroupId: clearLockedUntil
           ? null
           : (reservationGroupId ?? this.reservationGroupId),
+      bookedByGender: bookedByGender ?? this.bookedByGender,
+      isWomenReserved: isWomenReserved ?? this.isWomenReserved,
+      safetyEligible: safetyEligible ?? this.safetyEligible,
+      safetyRecommended: safetyRecommended ?? this.safetyRecommended,
+      matchesPreference: matchesPreference ?? this.matchesPreference,
+      safetyReason: safetyReason ?? this.safetyReason,
+      safetyWarning: safetyWarning ?? this.safetyWarning,
     );
   }
 
@@ -127,6 +179,7 @@ class SeatModel {
             'LOCKED_BY_ME' => SeatAvailability.lockedByMe,
             _ => SeatAvailability.available,
           };
+    final genderRestriction = json['genderRestriction']?.toString() ?? 'NONE';
 
     return SeatModel(
       id: json['id']?.toString() ?? '',
@@ -134,7 +187,7 @@ class SeatModel {
       deck: json['deck']?.toString() ?? 'LOWER',
       seatType: json['seatType']?.toString() ?? 'SLEEPER',
       berthType: json['berthType']?.toString() ?? 'LOWER_SINGLE_SLEEPER',
-      genderRestriction: json['genderRestriction']?.toString() ?? 'NONE',
+      genderRestriction: genderRestriction,
       isWindow: json['isWindow'] == true,
       price: (json['price'] as num?)?.toDouble() ?? 0,
       availability: availability,
@@ -145,6 +198,14 @@ class SeatModel {
           ? DateTime.tryParse(json['lockedUntil'].toString())?.toLocal()
           : null,
       reservationGroupId: json['reservationGroupId']?.toString(),
+      bookedByGender: json['bookedByGender']?.toString(),
+      isWomenReserved:
+          json['isWomenReserved'] == true || genderRestriction == 'FEMALE_ONLY',
+      safetyEligible: json['safetyEligible'] != false,
+      safetyRecommended: json['safetyRecommended'] == true,
+      matchesPreference: json['matchesPreference'] != false,
+      safetyReason: json['safetyReason']?.toString(),
+      safetyWarning: json['safetyWarning']?.toString(),
       layout2d: SeatLayout2D.fromJson(json['layout2d'] as Map<String, dynamic>? ?? const {}),
       layout3d: SeatLayout3D.fromJson(json['layout3d'] as Map<String, dynamic>? ?? const {}),
     );

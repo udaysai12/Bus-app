@@ -759,6 +759,54 @@ router.patch('/roles/:userId', async (req: Request, res: Response, next: NextFun
   }
 });
 
+router.get('/women-safety/overview', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const data = await adminService.getWomenSafetyOverview(getScopedOperatorId(req.user));
+    sendSuccess(res, data, 'Women safety settings overview retrieved');
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.patch('/buses/:busId/women-safety', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const data = await adminService.updateBusWomenSafety(
+      String(req.params.busId),
+      req.body,
+      req.user!.sub
+    );
+    sendSuccess(res, data, 'Bus women safety policy updated');
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.patch('/schedules/:scheduleId/women-safety', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const data = await adminService.updateScheduleWomenSafety(
+      String(req.params.scheduleId),
+      req.body,
+      req.user!.sub
+    );
+    sendSuccess(res, data, 'Trip women safety policy updated');
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.post('/schedules/:scheduleId/women-safety-override', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const data = await adminService.applyWomenSafetyOverride(
+      String(req.params.scheduleId),
+      req.body,
+      req.user!.sub
+    );
+    sendSuccess(res, data, 'Women safety override applied and logged');
+  } catch (err) {
+    next(err);
+  }
+});
+
 router.post('/assets/upload', async (req: Request, res: Response, next: NextFunction) => {
   try {
     const { filename, base64, contentType } = req.body;

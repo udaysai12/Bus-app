@@ -71,6 +71,36 @@ export function CoachFormCard({
       toggle: () => onChange((p) => ({ ...p, womenFriendly: !p.womenFriendly })),
     },
     {
+      key: 'womenAdjacency',
+      label: 'Adjacency Guard',
+      active: values.womenAdjacencyRestricted,
+      toggle: () =>
+        onChange((p) => ({
+          ...p,
+          womenAdjacencyRestricted: !p.womenAdjacencyRestricted,
+        })),
+    },
+    {
+      key: 'womenCompanion',
+      label: 'Companion Exception',
+      active: values.womenAllowCompanionBooking,
+      toggle: () =>
+        onChange((p) => ({
+          ...p,
+          womenAllowCompanionBooking: !p.womenAllowCompanionBooking,
+        })),
+    },
+    {
+      key: 'womenPrefReq',
+      label: 'Require Safety Pref',
+      active: values.womenPreferenceRequired,
+      toggle: () =>
+        onChange((p) => ({
+          ...p,
+          womenPreferenceRequired: !p.womenPreferenceRequired,
+        })),
+    },
+    {
       key: 'active',
       label: 'Active',
       active: values.isActive,

@@ -1,10 +1,16 @@
-import axios from 'axios';
+import axios, { AxiosRequestConfig } from 'axios';
 
 const BASE_URL =
   process.env.NEXT_PUBLIC_API_BASE_URL || 'http://localhost:4000/api/v1';
 
 const TOKEN_KEY = 'lsd_admin_token';
 const REFRESH_TOKEN_KEY = 'lsd_admin_refresh_token';
+
+interface RetryableConfig extends AxiosRequestConfig {
+  _retry?: boolean;
+}
+
+let refreshPromise: Promise<string | null> | null = null;
 
 export function getAdminToken(): string | null {
   if (typeof window === 'undefined') return null;
@@ -28,6 +34,39 @@ export function clearAdminToken(): void {
   if (typeof window === 'undefined') return;
   window.localStorage.removeItem(TOKEN_KEY);
   window.localStorage.removeItem(REFRESH_TOKEN_KEY);
+}
+
+async function refreshAdminAccessToken(): Promise<string | null> {
+  if (typeof window === 'undefined') return null;
+  const currentRefresh = getAdminRefreshToken();
+  if (!currentRefresh) return null;
+
+  if (!refreshPromise) {
+    refreshPromise = axios
+      .post(
+        `${BASE_URL}/auth/refresh`,
+        { refreshToken: currentRefresh },
+        {
+          headers: { 'Content-Type': 'application/json' },
+          timeout: 10000,
+        }
+      )
+      .then((res) => {
+        const tokens = res.data?.data?.tokens ?? res.data?.tokens;
+        const nextAccess = tokens?.accessToken as string | undefined;
+        const nextRefresh = tokens?.refreshToken as string | undefined;
+        if (!nextAccess) {
+          throw new Error('Refresh response missing access token');
+        }
+        setAdminToken(nextAccess, nextRefresh);
+        return nextAccess;
+      })
+      .finally(() => {
+        refreshPromise = null;
+      });
+  }
+
+  return refreshPromise;
 }
 
 export async function logoutAdminSession(): Promise<void> {
@@ -68,13 +107,52 @@ apiClient.interceptors.request.use((config) => {
 
 apiClient.interceptors.response.use(
   (res) => res,
-  (err) => {
-    if (err.response?.status === 401 && typeof window !== 'undefined') {
+  async (err) => {
+    const originalRequest = err?.config as RetryableConfig | undefined;
+    const status = err?.response?.status as number | undefined;
+    const reqUrl = String(originalRequest?.url ?? '');
+    const isAuthEndpoint =
+      reqUrl.includes('/auth/login') ||
+      reqUrl.includes('/auth/refresh') ||
+      reqUrl.includes('/auth/verify-otp');
+
+    if (
+      status === 401 &&
+      typeof window !== 'undefined' &&
+      originalRequest &&
+      !originalRequest._retry &&
+      !isAuthEndpoint
+    ) {
+      originalRequest._retry = true;
+      try {
+        const newAccessToken = await refreshAdminAccessToken();
+        if (newAccessToken) {
+          originalRequest.headers = {
+            ...(originalRequest.headers ?? {}),
+            Authorization: `Bearer ${newAccessToken}`,
+          };
+          return apiClient(originalRequest);
+        }
+      } catch (refreshErr: unknown) {
+        const refreshStatus = (refreshErr as { response?: { status?: number } })?.response
+          ?.status;
+        // Only force logout when refresh token itself is rejected (401/403) or missing;
+        // preserve session on transient network/5xx errors.
+        if (refreshStatus === 401 || refreshStatus === 403 || !getAdminRefreshToken()) {
+          clearAdminToken();
+          if (window.location.pathname !== '/login') {
+            window.location.replace('/login');
+          }
+        }
+        return Promise.reject(refreshErr);
+      }
+
       clearAdminToken();
       if (window.location.pathname !== '/login') {
         window.location.replace('/login');
       }
     }
+
     return Promise.reject(err);
   }
 );

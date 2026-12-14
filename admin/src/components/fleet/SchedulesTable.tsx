@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   ArrowRight,
   CalendarClock,
@@ -22,6 +22,7 @@ function getLocalDayKey(d: Date): string {
 }
 
 function classifyScheduleDay(depIso: string, todayKey: string, tomorrowKey: string): ScheduleDayBucket {
+  if (!todayKey || !tomorrowKey) return 'future';
   const dep = new Date(depIso);
   if (Number.isNaN(dep.getTime())) return 'future';
   const key = getLocalDayKey(dep);
@@ -55,9 +56,15 @@ export function SchedulesTable({
   const [searchQuery, setSearchQuery] = useState('');
   const [unassignedOnly, setUnassignedOnly] = useState(false);
 
-  const now = new Date();
-  const todayKey = getLocalDayKey(now);
-  const tomorrowKey = getLocalDayKey(new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1));
+  const [{ todayKey, tomorrowKey }, setDayKeys] = useState({ todayKey: '', tomorrowKey: '' });
+
+  useEffect(() => {
+    const now = new Date();
+    setDayKeys({
+      todayKey: getLocalDayKey(now),
+      tomorrowKey: getLocalDayKey(new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1)),
+    });
+  }, []);
 
   const bucketCounts = useMemo(() => {
     const counts = { today: 0, tomorrow: 0, future: 0, previous: 0, all: schedules.length };
@@ -73,14 +80,19 @@ export function SchedulesTable({
 
   const conductorOptions = useMemo(
     () => [
-      { value: '', label: 'Unassigned' },
+      { value: '', label: 'Unassigned', keywords: 'unassigned clear none' },
       ...conductors.map((c) => {
         const profile = c.profile as Record<string, unknown> | undefined;
         const staff = c.staffProfile as Record<string, unknown> | undefined;
         return {
           value: String(c.id),
           label: String(profile?.fullName ?? c.phone ?? c.email ?? 'Conductor'),
-          hint: staff?.staffCode ? String(staff.staffCode) : undefined,
+          hint: staff?.staffCode
+            ? String(staff.staffCode)
+            : c.phone
+              ? String(c.phone)
+              : undefined,
+          keywords: [staff?.staffCode, c.phone, c.email].filter(Boolean).join(' '),
         };
       }),
     ],
@@ -89,14 +101,19 @@ export function SchedulesTable({
 
   const driverOptions = useMemo(
     () => [
-      { value: '', label: 'Unassigned' },
+      { value: '', label: 'Unassigned', keywords: 'unassigned clear none' },
       ...drivers.map((d) => {
         const profile = d.profile as Record<string, unknown> | undefined;
         const staff = d.staffProfile as Record<string, unknown> | undefined;
         return {
           value: String(d.id),
           label: String(profile?.fullName ?? d.phone ?? d.email ?? 'Driver'),
-          hint: staff?.staffCode ? String(staff.staffCode) : undefined,
+          hint: staff?.staffCode
+            ? String(staff.staffCode)
+            : d.phone
+              ? String(d.phone)
+              : undefined,
+          keywords: [staff?.staffCode, d.phone, d.email].filter(Boolean).join(' '),
         };
       }),
     ],
@@ -282,9 +299,19 @@ export function SchedulesTable({
           <input
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Search bus name, bus number (TS09...), route, or conductor..."
-            className="w-full rounded-2xl border border-[#E1E4E7] bg-[#F8F9FA] py-2.5 pl-10 pr-4 text-xs font-medium text-[#24272B] outline-none transition focus:border-[#24272B] focus:bg-white"
+            placeholder="Search bus name, bus number (TS09...), route, conductor or driver..."
+            className="w-full rounded-2xl border border-[#E1E4E7] bg-[#F8F9FA] py-2.5 pl-10 pr-9 text-xs font-medium text-[#24272B] outline-none transition focus:border-[#24272B] focus:bg-white"
           />
+          {searchQuery && (
+            <button
+              type="button"
+              onClick={() => setSearchQuery('')}
+              aria-label="Clear table search"
+              className="absolute right-3 top-1/2 flex h-5 w-5 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full border-0 bg-[#E1E4E7]/70 text-[#555A60] hover:bg-[#D9DDE0] hover:text-[#24272B]"
+            >
+              <X size={12} />
+            </button>
+          )}
         </div>
         <label className="flex cursor-pointer items-center gap-2 rounded-2xl border border-[#E1E4E7] bg-[#F8F9FA] px-3.5 py-2.5 text-xs font-semibold text-[#555A60]">
           <input
@@ -302,17 +329,17 @@ export function SchedulesTable({
           subtitle="Try switching between Today, Tomorrow, Future Days, Previous Days, or clear the search filter."
         />
       ) : (
-        <div className="overflow-x-auto">
+        <div className="-mx-2 overflow-x-auto px-2">
           <table className="w-full border-collapse text-sm">
             <thead>
-              <tr className="border-b border-[#E1E4E7] text-left text-xs font-semibold uppercase tracking-[0.4px] text-[#737980]">
-                <th className="px-3 py-3">Bus & Registration</th>
-                <th className="px-3 py-3">Route</th>
-                <th className="px-3 py-3">Departure</th>
-                <th className="px-3 py-3">Fare</th>
-                <th className="px-3 py-3">Conductor</th>
-                {onAssignDriver && <th className="px-3 py-3">Driver</th>}
-                <th className="px-3 py-3">Status</th>
+              <tr className="border-b border-[#E1E4E7] text-left text-[11px] font-semibold uppercase tracking-[0.4px] text-[#737980]">
+                <th className="px-2.5 py-3">Bus & Registration</th>
+                <th className="px-2.5 py-3">Route</th>
+                <th className="px-2.5 py-3">Departure</th>
+                <th className="px-2.5 py-3">Fare</th>
+                <th className="px-2.5 py-3">Conductor</th>
+                {onAssignDriver && <th className="px-2.5 py-3">Driver</th>}
+                <th className="px-2.5 py-3">Status</th>
               </tr>
             </thead>
             <tbody>
@@ -340,7 +367,7 @@ export function SchedulesTable({
                     key={scheduleId}
                     className="border-b border-[#E1E4E7]/70 transition hover:bg-[#F3F4F5]/60 last:border-b-0"
                   >
-                    <td className="px-3 py-3.5">
+                    <td className="min-w-[155px] px-2.5 py-3">
                       <div className="font-bold text-[#24272B]">{String(bus?.name ?? '')}</div>
                       <div className="mt-1 flex flex-wrap items-center gap-1.5">
                         <span className="rounded-md bg-[#24272B] px-2 py-0.5 font-mono text-[10.5px] font-bold text-white">
@@ -353,15 +380,15 @@ export function SchedulesTable({
                         ) : null}
                       </div>
                     </td>
-                    <td className="px-3 py-3.5 text-[#555A60]">
-                      <span className="inline-flex items-center gap-1.5 font-medium">
+                    <td className="px-2.5 py-3 text-xs text-[#555A60] md:text-sm">
+                      <span className="inline-flex flex-wrap items-center gap-1 font-medium">
                         <span>{String(route?.originCity?.name ?? '')}</span>
-                        <ArrowRight size={13} className="text-[#AEB3B8]" />
+                        <ArrowRight size={13} className="shrink-0 text-[#AEB3B8]" />
                         <span>{String(route?.destinationCity?.name ?? '')}</span>
                       </span>
                     </td>
-                    <td className="px-3 py-3.5 text-[#555A60]">
-                      <div className="font-semibold text-[#24272B]">
+                    <td className="whitespace-nowrap px-2.5 py-3 text-[#555A60]">
+                      <div className="text-xs font-semibold text-[#24272B] md:text-sm">
                         {dep.toLocaleDateString('en-IN', {
                           day: '2-digit',
                           month: 'short',
@@ -390,11 +417,14 @@ export function SchedulesTable({
                         </span>
                       </div>
                     </td>
-                    <td className="px-3 py-3.5 font-bold tabular-nums text-[#24272B]">
+                    <td className="whitespace-nowrap px-2.5 py-3 font-bold tabular-nums text-[#24272B]">
                       ₹{Number(s.baseFare ?? 0).toLocaleString('en-IN')}
                     </td>
-                    <td className="min-w-[205px] px-3 py-2.5">
+                    <td className="w-[195px] min-w-[175px] px-2.5 py-2.5">
                       <CustomSelect
+                        size="compact"
+                        searchable
+                        searchPlaceholder="Search conductor, code, phone..."
                         value={activeConductorId}
                         onChange={(cid) => onAssignConductor(scheduleId, cid)}
                         placeholder={
@@ -405,8 +435,11 @@ export function SchedulesTable({
                       />
                     </td>
                     {onAssignDriver && (
-                      <td className="min-w-[205px] px-3 py-2.5">
+                      <td className="w-[195px] min-w-[175px] px-2.5 py-2.5">
                         <CustomSelect
+                          size="compact"
+                          searchable
+                          searchPlaceholder="Search driver, code, phone..."
                           value={activeDriverId}
                           onChange={(did) => onAssignDriver(scheduleId, did)}
                           placeholder={
@@ -417,7 +450,7 @@ export function SchedulesTable({
                         />
                       </td>
                     )}
-                    <td className="px-3 py-3.5">
+                    <td className="whitespace-nowrap px-2.5 py-3">
                       <StatusPill status={String(s.status ?? 'SCHEDULED')} />
                     </td>
                   </tr>

@@ -50,10 +50,8 @@ export default function FinanceGovernancePage() {
   // New Festival form
   const [festName, setFestName] = useState('');
   const [festMultiplier, setFestMultiplier] = useState('1.20');
-  const [festStart, setFestStart] = useState(() => new Date().toISOString().slice(0, 10));
-  const [festEnd, setFestEnd] = useState(
-    () => new Date(Date.now() + 3 * 86400000).toISOString().slice(0, 10)
-  );
+  const [festStart, setFestStart] = useState('');
+  const [festEnd, setFestEnd] = useState('');
 
   // Settlement generator
   const [settlementOpId, setSettlementOpId] = useState('');
@@ -88,6 +86,10 @@ export default function FinanceGovernancePage() {
   }, [settlementOpId]);
 
   useEffect(() => {
+    setFestStart((prev) => prev || new Date().toISOString().slice(0, 10));
+    setFestEnd(
+      (prev) => prev || new Date(Date.now() + 3 * 86400000).toISOString().slice(0, 10)
+    );
     loadAll();
   }, [loadAll]);
 

@@ -43,6 +43,8 @@ export function ScheduleFormCard({
       <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-5">
         <CustomSelect
           label="Coach"
+          searchable
+          searchPlaceholder="Search bus or reg no..."
           value={values.busId}
           onChange={(busId) => onChange((p) => ({ ...p, busId }))}
           placeholder="Select coach"
@@ -55,6 +57,8 @@ export function ScheduleFormCard({
 
         <CustomSelect
           label="Route"
+          searchable
+          searchPlaceholder="Search city or route..."
           value={values.routeId}
           onChange={onRouteChange}
           placeholder="Select route"

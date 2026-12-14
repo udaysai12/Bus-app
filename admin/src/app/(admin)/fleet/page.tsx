@@ -39,14 +39,11 @@ function createInitialCoachForm(operatorId = '', seatLayoutId = '', seatsCount =
 }
 
 function createInitialScheduleForm(): ScheduleFormValues {
-  const dep = new Date(Date.now() + 86400000);
-  dep.setHours(21, 0, 0, 0);
-  const arr = new Date(dep.getTime() + 8 * 3600000);
   return {
     busId: '',
     routeId: '',
-    departureTime: toLocalInputValue(dep),
-    arrivalTime: toLocalInputValue(arr),
+    departureTime: '',
+    arrivalTime: '',
     baseFare: '1199',
   };
 }
@@ -121,11 +118,25 @@ export default function FleetPage() {
         seatLayoutId: prev.seatLayoutId || String(firstLayout?.id ?? ''),
         totalSeats: prev.seatLayoutId ? prev.totalSeats : defaultSeats,
       }));
-      setScheduleForm((prev) => ({
-        ...prev,
-        busId: prev.busId || String(busList[0]?.id ?? ''),
-        routeId: prev.routeId || String(routeList[0]?.id ?? ''),
-      }));
+      setScheduleForm((prev) => {
+        if (prev.departureTime) {
+          return {
+            ...prev,
+            busId: prev.busId || String(busList[0]?.id ?? ''),
+            routeId: prev.routeId || String(routeList[0]?.id ?? ''),
+          };
+        }
+        const dep = new Date(Date.now() + 86400000);
+        dep.setHours(21, 0, 0, 0);
+        const arr = new Date(dep.getTime() + 8 * 3600000);
+        return {
+          ...prev,
+          busId: prev.busId || String(busList[0]?.id ?? ''),
+          routeId: prev.routeId || String(routeList[0]?.id ?? ''),
+          departureTime: toLocalInputValue(dep),
+          arrivalTime: toLocalInputValue(arr),
+        };
+      });
     } catch {
       setLoadError('Unable to load fleet and schedules. Ensure backend is running.');
     } finally {

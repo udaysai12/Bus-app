@@ -1,8 +1,8 @@
 @import "tailwindcss";
 
 @theme {
-  --font-sans: 'Inter', system-ui, -apple-system, sans-serif;
-  --font-display: 'Manrope', 'Inter', system-ui, -apple-system, sans-serif;
+  --font-sans: var(--font-inter), 'Inter', system-ui, -apple-system, sans-serif;
+  --font-display: var(--font-manrope), 'Manrope', var(--font-inter), 'Inter', system-ui, -apple-system, sans-serif;
   --color-charcoal: #24272B;
   --color-graphite: #555A60;
   --color-silver: #AEB3B8;

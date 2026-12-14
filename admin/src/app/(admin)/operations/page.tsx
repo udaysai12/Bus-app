@@ -66,8 +66,8 @@ function OperationsContent() {
     usageLimit: '100',
     perUserLimit: '1',
     maxTotalBudget: '',
-    validFrom: new Date().toISOString().slice(0, 10),
-    validUntil: new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 10),
+    validFrom: '',
+    validUntil: '',
     firstBookingOnly: false,
     operatorId: '',
     routeId: '',
@@ -138,6 +138,15 @@ function OperationsContent() {
   }, []);
 
   useEffect(() => {
+    setCouponForm((prev) =>
+      prev.validFrom
+        ? prev
+        : {
+            ...prev,
+            validFrom: new Date().toISOString().slice(0, 10),
+            validUntil: new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 10),
+          }
+    );
     load();
   }, [load]);
 

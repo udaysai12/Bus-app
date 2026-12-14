@@ -25,6 +25,8 @@ model Seat {
   seatType          SeatType          @default(SLEEPER) @map("seat_type")
   berthType         BerthType         @default(LOWER_SINGLE_SLEEPER) @map("berth_type")
   genderRestriction GenderRestriction @default(NONE) @map("gender_restriction")
+  objectType        String            @default("SEAT") @map("object_type")
+  label             String?
   priceMultiplier   Float             @default(1.0) @map("price_multiplier")
   isWindow          Boolean           @default(false) @map("is_window")
   posX              Float             @default(0) @map("pos_x")
@@ -38,6 +40,7 @@ model Seat {
   layout       SeatLayout        @relation(fields: [layoutId], references: [id], onDelete: Cascade)
   reservations SeatReservation[]
   bookingSeats BookingSeat[]
+  seatBlocks   SeatBlock[]
 
   @@unique([layoutId, seatNumber])
   @@index([layoutId, deck])
@@ -51,6 +54,8 @@ model SeatReservation {
   userId         String            @map("user_id")
   groupId        String            @map("group_id")
   status         ReservationStatus @default(ACTIVE)
+  fromStopOrder  Int               @default(1) @map("from_stop_order")
+  toStopOrder    Int               @default(999) @map("to_stop_order")
   expiresAt      DateTime          @map("expires_at")
   idempotencyKey String?           @map("idempotency_key")
   createdAt      DateTime          @default(now()) @map("created_at")
@@ -82,9 +87,20 @@ model Booking {
   convenienceFee  Float         @map("convenience_fee")
   discountAmount  Float         @default(0) @map("discount_amount")
   totalAmount     Float         @map("total_amount")
-  couponCode      String?       @map("coupon_code")
-  status          BookingStatus @default(PENDING_PAYMENT)
-  ticketPdfUrl    String?       @map("ticket_pdf_url")
+  couponCode               String?        @map("coupon_code")
+  status                   BookingStatus  @default(PENDING_PAYMENT)
+  channel                  BookingChannel @default(ONLINE)
+  counterId                String?        @map("counter_id")
+  collectedByUserId        String?        @map("collected_by_user_id")
+  paymentMethodLabel       String?        @map("payment_method_label")
+  fareQuoteId              String?        @map("fare_quote_id")
+  roundTripGroupId         String?        @map("round_trip_group_id")
+  gstNumber                String?        @map("gst_number")
+  gstCompanyName           String?        @map("gst_company_name")
+  assistanceNotes          String?        @map("assistance_notes")
+  rescheduledFromBookingId String?        @map("rescheduled_from_booking_id")
+  ticketPdfUrl             String?        @map("ticket_pdf_url")
+  qrToken         String?       @unique @map("qr_token")
   idempotencyKey  String?       @unique @map("idempotency_key")
   createdAt       DateTime      @default(now()) @map("created_at")
   updatedAt       DateTime      @updatedAt @map("updated_at")
@@ -98,9 +114,14 @@ model Booking {
   payments          Payment[]
   cancellations     Cancellation[]
   couponRedemptions CouponRedemption[]
+  ticketScans       TicketScan[]
+  chatMessages      TripChatMessage[]
+  journeyShares     JourneyShare[]
+  luggageTags       LuggageTag[]
 
   @@index([userId, status])
   @@index([scheduleId])
+  @@index([roundTripGroupId])
   @@map("bookings")
 }
 
@@ -127,9 +148,15 @@ model BookingSeat {
   scheduleId  String            @map("schedule_id")
   seatId      String            @map("seat_id")
   passengerId String            @unique @map("passenger_id")
-  fare        Float
-  status      BookingSeatStatus @default(CONFIRMED)
-  createdAt   DateTime          @default(now()) @map("created_at")
+  fare            Float
+  fromStopOrder   Int               @default(1) @map("from_stop_order")
+  toStopOrder     Int               @default(999) @map("to_stop_order")
+  luggageQrCode   String?           @map("luggage_qr_code")
+  status          BookingSeatStatus @default(CONFIRMED)
+  boardingStatus  BoardingStatus    @default(PENDING) @map("boarding_status")
+  boardedAt       DateTime?         @map("boarded_at")
+  boardedByUserId String?           @map("boarded_by_user_id")
+  createdAt       DateTime          @default(now()) @map("created_at")
 
   booking   Booking          @relation(fields: [bookingId], references: [id], onDelete: Cascade)
   schedule  BusSchedule      @relation(fields: [scheduleId], references: [id])
@@ -139,4 +166,55 @@ model BookingSeat {
   @@index([scheduleId, seatId, status])
   @@index([bookingId])
   @@map("booking_seats")
+}
+
+model SeatBlock {
+  id              String          @id @default(uuid())
+  scheduleId      String          @map("schedule_id")
+  seatId          String          @map("seat_id")
+  fromStopOrder   Int             @default(1) @map("from_stop_order")
+  toStopOrder     Int             @default(999) @map("to_stop_order")
+  reason          String
+  blockedByUserId String          @map("blocked_by_user_id")
+  status          SeatBlockStatus @default(ACTIVE)
+  releasedAt      DateTime?       @map("released_at")
+  createdAt       DateTime        @default(now()) @map("created_at")
+
+  schedule  BusSchedule @relation(fields: [scheduleId], references: [id], onDelete: Cascade)
+  seat      Seat        @relation(fields: [seatId], references: [id], onDelete: Cascade)
+  blockedBy User        @relation(fields: [blockedByUserId], references: [id], onDelete: Cascade)
+
+  @@index([scheduleId, seatId, status])
+  @@map("seat_blocks")
+}
+
+model JourneyShare {
+  id             String   @id @default(uuid())
+  bookingId      String   @map("booking_id")
+  token          String   @unique
+  sharedByUserId String   @map("shared_by_user_id")
+  expiresAt      DateTime @map("expires_at")
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  booking  Booking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  sharedBy User    @relation(fields: [sharedByUserId], references: [id], onDelete: Cascade)
+
+  @@index([bookingId])
+  @@map("journey_shares")
+}
+
+model LuggageTag {
+  id          String   @id @default(uuid())
+  bookingId   String   @map("booking_id")
+  scheduleId  String   @map("schedule_id")
+  tagCode     String   @unique @map("tag_code")
+  description String?
+  status      String   @default("CHECKED_IN")
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  booking Booking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+
+  @@index([bookingId])
+  @@index([scheduleId])
+  @@map("luggage_tags")
 }

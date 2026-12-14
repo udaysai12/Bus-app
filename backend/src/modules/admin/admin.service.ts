@@ -1,7 +1,22 @@
-import { BookingStatus, PaymentStatus, Prisma } from '@prisma/client';
+import bcrypt from 'bcryptjs';
+import {
+  BerthType,
+  BookingSeatStatus,
+  BookingStatus,
+  DeckType,
+  GenderRestriction,
+  IncidentStatus,
+  PaymentStatus,
+  Prisma,
+  SeatBlockStatus,
+  SeatType,
+  UserRole,
+} from '@prisma/client';
 import { prisma } from '../../config/prisma';
-import { NotFoundError } from '../../utils/apiResponse';
-import { emitUserNotification } from '../../realtime/socket';
+import { redisCache } from '../../config/redis';
+import { BadRequestError, ConflictError, NotFoundError } from '../../utils/apiResponse';
+import { emitSeatEvent, emitUserNotification } from '../../realtime/socket';
+import { normalizeSegmentRange } from '../../utils/segmentOverlap';
 
 export async function logAdminAction(
   adminUserId: string,
@@ -169,4 +184,843 @@ export async function updateSupportTicketStatus(
   const existing = await prisma.supportTicket.findUnique({ where: { id: ticketId } });
   if (!existing) throw new NotFoundError('Support ticket not found');
   return prisma.supportTicket.update({ where: { id: ticketId }, data: { status } });
+}
+
+export async function listConductors() {
+  return prisma.user.findMany({
+    where: { role: UserRole.CONDUCTOR, deletedAt: null },
+    select: {
+      id: true,
+      email: true,
+      phone: true,
+      role: true,
+      isActive: true,
+      isVerified: true,
+      createdAt: true,
+      profile: { select: { fullName: true } },
+      staffProfile: {
+        include: { operator: { select: { id: true, name: true } } },
+      },
+      tripAssignments: {
+        where: { isActive: true },
+        include: {
+          schedule: {
+            select: {
+              id: true,
+              departureTime: true,
+              bus: { select: { name: true, busNumber: true } },
+              route: {
+                select: {
+                  originCity: { select: { name: true } },
+                  destinationCity: { select: { name: true } },
+                },
+              },
+            },
+          },
+        },
+      },
+    },
+    orderBy: { createdAt: 'desc' },
+  });
+}
+
+export async function createConductor(
+  input: {
+    fullName: string;
+    phone?: string;
+    email?: string;
+    password: string;
+    operatorId?: string;
+    staffCode?: string;
+  },
+  adminSub: string
+) {
+  const cleanPhone = input.phone?.trim() || undefined;
+  const cleanEmail = input.email?.trim().toLowerCase() || undefined;
+  if (!cleanPhone && !cleanEmail) {
+    throw new BadRequestError('Provide either phone number or email for conductor login');
+  }
+
+  let operatorId = input.operatorId;
+  if (!operatorId) {
+    const firstOp = await prisma.busOperator.findFirst({
+      where: { isActive: true },
+      orderBy: { createdAt: 'asc' },
+    });
+    if (!firstOp) throw new NotFoundError('No active bus operator found');
+    operatorId = firstOp.id;
+  }
+
+  const orConditions: Prisma.UserWhereInput[] = [];
+  if (cleanPhone) orConditions.push({ phone: cleanPhone });
+  if (cleanEmail) orConditions.push({ email: cleanEmail });
+
+  const existing = await prisma.user.findFirst({
+    where: { OR: orConditions, deletedAt: null },
+  });
+  if (existing) {
+    throw new ConflictError('A user with this phone or email already exists', 'USER_EXISTS');
+  }
+
+  const staffCode =
+    input.staffCode?.trim().toUpperCase() ||
+    `COND-${Math.floor(1000 + Math.random() * 9000)}`;
+  const dupCode = await prisma.staffProfile.findUnique({ where: { staffCode } });
+  if (dupCode) {
+    throw new ConflictError(`Staff code ${staffCode} is already in use`, 'STAFF_CODE_EXISTS');
+  }
+
+  const passwordHash = await bcrypt.hash(input.password, 10);
+
+  const created = await prisma.$transaction(async (tx) => {
+    const user = await tx.user.create({
+      data: {
+        phone: cleanPhone,
+        email: cleanEmail,
+        passwordHash,
+        role: UserRole.CONDUCTOR,
+        isVerified: true,
+        isActive: true,
+        profile: {
+          create: {
+            fullName: input.fullName.trim(),
+          },
+        },
+        staffProfile: {
+          create: {
+            operatorId,
+            staffCode,
+            designation: 'CONDUCTOR',
+            isActive: true,
+          },
+        },
+      },
+      select: {
+        id: true,
+        email: true,
+        phone: true,
+        role: true,
+        isActive: true,
+        createdAt: true,
+        profile: { select: { fullName: true } },
+        staffProfile: { include: { operator: { select: { id: true, name: true } } } },
+      },
+    });
+    return user;
+  });
+
+  const adminId = await resolveAdminId(adminSub);
+  if (adminId) {
+    await logAdminAction(adminId, 'CREATE_CONDUCTOR', 'User', created.id, {
+      staffCode,
+      operatorId,
+    });
+  }
+  return created;
+}
+
+export async function updateConductor(
+  userId: string,
+  input: {
+    fullName?: string;
+    isActive?: boolean;
+    password?: string;
+    operatorId?: string;
+  },
+  adminSub: string
+) {
+  const existing = await prisma.user.findFirst({
+    where: { id: userId, role: UserRole.CONDUCTOR, deletedAt: null },
+    include: { staffProfile: true },
+  });
+  if (!existing) throw new NotFoundError('Conductor account not found');
+
+  const passwordHash =
+    input.password && input.password.trim().length >= 6
+      ? await bcrypt.hash(input.password.trim(), 10)
+      : undefined;
+
+  const updated = await prisma.$transaction(async (tx) => {
+    await tx.user.update({
+      where: { id: userId },
+      data: {
+        ...(input.isActive !== undefined ? { isActive: input.isActive } : {}),
+        ...(passwordHash ? { passwordHash } : {}),
+      },
+    });
+    if (input.fullName?.trim()) {
+      await tx.userProfile.updateMany({
+        where: { userId },
+        data: { fullName: input.fullName.trim() },
+      });
+    }
+    if (existing.staffProfile && (input.isActive !== undefined || input.operatorId)) {
+      await tx.staffProfile.update({
+        where: { userId },
+        data: {
+          ...(input.isActive !== undefined ? { isActive: input.isActive } : {}),
+          ...(input.operatorId ? { operatorId: input.operatorId } : {}),
+        },
+      });
+    }
+    if (input.isActive === false) {
+      await tx.refreshToken.updateMany({
+        where: { userId, revokedAt: null },
+        data: { revokedAt: new Date() },
+      });
+    }
+    return tx.user.findUnique({
+      where: { id: userId },
+      select: {
+        id: true,
+        email: true,
+        phone: true,
+        role: true,
+        isActive: true,
+        createdAt: true,
+        profile: { select: { fullName: true } },
+        staffProfile: { include: { operator: { select: { id: true, name: true } } } },
+      },
+    });
+  });
+
+  const adminId = await resolveAdminId(adminSub);
+  if (adminId) {
+    await logAdminAction(adminId, 'UPDATE_CONDUCTOR', 'User', userId, {
+      isActive: input.isActive,
+      passwordReset: Boolean(passwordHash),
+    });
+  }
+  return updated;
+}
+
+export async function assignConductorToSchedule(
+  scheduleId: string,
+  conductorId: string | null,
+  adminSub: string
+) {
+  return assignScheduleCrew(scheduleId, { conductorId }, adminSub);
+}
+
+export async function assignScheduleCrew(
+  scheduleId: string,
+  input: { conductorId?: string | null; driverId?: string | null },
+  adminSub: string
+) {
+  const schedule = await prisma.busSchedule.findUnique({ where: { id: scheduleId } });
+  if (!schedule) throw new NotFoundError('Bus schedule not found');
+
+  const current = await prisma.tripAssignment.findFirst({
+    where: { scheduleId, isActive: true },
+  });
+  const targetConductorId =
+    input.conductorId !== undefined ? input.conductorId : (current?.conductorId ?? null);
+  const targetDriverId =
+    input.driverId !== undefined ? input.driverId : (current?.driverId ?? null);
+
+  if (targetConductorId) {
+    const conductor = await prisma.user.findFirst({
+      where: { id: targetConductorId, role: UserRole.CONDUCTOR, isActive: true, deletedAt: null },
+    });
+    if (!conductor) throw new NotFoundError('Active conductor not found');
+  }
+  if (targetDriverId) {
+    const driver = await prisma.user.findFirst({
+      where: { id: targetDriverId, role: UserRole.DRIVER, isActive: true, deletedAt: null },
+    });
+    if (!driver) throw new NotFoundError('Active driver not found');
+  }
+
+  const assignment = await prisma.$transaction(async (tx) => {
+    await tx.tripAssignment.updateMany({
+      where: { scheduleId, isActive: true },
+      data: { isActive: false },
+    });
+    if (!targetConductorId && !targetDriverId) return null;
+
+    return tx.tripAssignment.create({
+      data: {
+        scheduleId,
+        conductorId: targetConductorId,
+        driverId: targetDriverId,
+        assignedByUserId: adminSub,
+        isActive: true,
+      },
+      include: {
+        conductor: {
+          select: {
+            id: true,
+            phone: true,
+            email: true,
+            profile: { select: { fullName: true } },
+            staffProfile: true,
+          },
+        },
+        driver: {
+          select: {
+            id: true,
+            phone: true,
+            email: true,
+            profile: { select: { fullName: true } },
+            staffProfile: true,
+          },
+        },
+      },
+    });
+  });
+
+  const adminId = await resolveAdminId(adminSub);
+  if (adminId) {
+    await logAdminAction(adminId, 'ASSIGN_CREW', 'BusSchedule', scheduleId, {
+      conductorId: targetConductorId,
+      driverId: targetDriverId,
+    });
+  }
+
+  return assignment;
+}
+
+export async function listStaffByRole(
+  role: 'CONDUCTOR' | 'DRIVER' | 'COUNTER_STAFF',
+  operatorId?: string | null
+) {
+  return prisma.user.findMany({
+    where: {
+      role: UserRole[role],
+      deletedAt: null,
+      ...(operatorId ? { operatorId } : {}),
+    },
+    select: {
+      id: true,
+      email: true,
+      phone: true,
+      role: true,
+      operatorId: true,
+      isActive: true,
+      isVerified: true,
+      createdAt: true,
+      profile: { select: { fullName: true } },
+      staffProfile: {
+        include: { operator: { select: { id: true, name: true } } },
+      },
+    },
+    orderBy: { createdAt: 'desc' },
+  });
+}
+
+export async function createStaffMember(
+  input: {
+    role: 'CONDUCTOR' | 'DRIVER' | 'COUNTER_STAFF';
+    fullName: string;
+    phone?: string;
+    email?: string;
+    password: string;
+    operatorId?: string;
+    staffCode?: string;
+    licenseNumber?: string;
+    branchId?: string;
+    counterId?: string;
+  },
+  adminSub: string
+) {
+  const cleanPhone = input.phone?.trim() || undefined;
+  const cleanEmail = input.email?.trim().toLowerCase() || undefined;
+  if (!cleanPhone && !cleanEmail) {
+    throw new BadRequestError(`Provide phone or email for ${input.role.toLowerCase()} login`);
+  }
+
+  let operatorId = input.operatorId;
+  if (!operatorId) {
+    const firstOp = await prisma.busOperator.findFirst({
+      where: { isActive: true },
+      orderBy: { createdAt: 'asc' },
+    });
+    if (!firstOp) throw new NotFoundError('No active bus operator found');
+    operatorId = firstOp.id;
+  }
+
+  const orConditions: Prisma.UserWhereInput[] = [];
+  if (cleanPhone) orConditions.push({ phone: cleanPhone });
+  if (cleanEmail) orConditions.push({ email: cleanEmail });
+
+  const existing = await prisma.user.findFirst({
+    where: { OR: orConditions, deletedAt: null },
+  });
+  if (existing) {
+    throw new ConflictError('A user with this phone or email already exists', 'USER_EXISTS');
+  }
+
+  const prefix =
+    input.role === 'DRIVER' ? 'DRV' : input.role === 'COUNTER_STAFF' ? 'CNT' : 'COND';
+  const staffCode =
+    input.staffCode?.trim().toUpperCase() ||
+    `${prefix}-${Math.floor(1000 + Math.random() * 9000)}`;
+  const dupCode = await prisma.staffProfile.findUnique({ where: { staffCode } });
+  if (dupCode) {
+    throw new ConflictError(`Staff code ${staffCode} is already in use`, 'STAFF_CODE_EXISTS');
+  }
+
+  const passwordHash = await bcrypt.hash(input.password, 10);
+  const created = await prisma.user.create({
+    data: {
+      phone: cleanPhone,
+      email: cleanEmail,
+      passwordHash,
+      role: UserRole[input.role],
+      operatorId,
+      branchId: input.branchId || null,
+      counterId: input.counterId || null,
+      isVerified: true,
+      isActive: true,
+      profile: { create: { fullName: input.fullName.trim() } },
+      staffProfile: {
+        create: {
+          operatorId,
+          branchId: input.branchId || null,
+          counterId: input.counterId || null,
+          staffCode,
+          designation: input.role,
+          licenseNumber: input.licenseNumber || null,
+          isActive: true,
+        },
+      },
+    },
+    select: {
+      id: true,
+      email: true,
+      phone: true,
+      role: true,
+      operatorId: true,
+      isActive: true,
+      createdAt: true,
+      profile: { select: { fullName: true } },
+      staffProfile: { include: { operator: { select: { id: true, name: true } } } },
+    },
+  });
+
+  const adminId = await resolveAdminId(adminSub);
+  if (adminId) {
+    await logAdminAction(adminId, `CREATE_${input.role}`, 'User', created.id, {
+      staffCode,
+      operatorId,
+    });
+  }
+  return created;
+}
+
+export async function blockScheduleSeats(
+  scheduleId: string,
+  input: {
+    seatIds: string[];
+    reason: string;
+    fromStopOrder?: number;
+    toStopOrder?: number;
+  },
+  adminSub: string
+) {
+  const schedule = await prisma.busSchedule.findUnique({ where: { id: scheduleId } });
+  if (!schedule) throw new NotFoundError('Bus schedule not found');
+  const { fromStopOrder, toStopOrder } = normalizeSegmentRange(
+    input.fromStopOrder,
+    input.toStopOrder
+  );
+
+  const created = await prisma.$transaction(
+    input.seatIds.map((seatId) =>
+      prisma.seatBlock.create({
+        data: {
+          scheduleId,
+          seatId,
+          fromStopOrder,
+          toStopOrder,
+          reason: input.reason.trim() || 'Blocked by Operations',
+          blockedByUserId: adminSub,
+          status: SeatBlockStatus.ACTIVE,
+        },
+      })
+    )
+  );
+
+  emitSeatEvent('seat:locked', scheduleId, input.seatIds, {
+    blockedByAdmin: true,
+    reason: input.reason,
+  });
+  await redisCache.delByPrefix('search:buses:');
+  return created;
+}
+
+export async function releaseSeatBlock(blockId: string) {
+  const existing = await prisma.seatBlock.findUnique({ where: { id: blockId } });
+  if (!existing) throw new NotFoundError('Seat block not found');
+  const updated = await prisma.seatBlock.update({
+    where: { id: blockId },
+    data: { status: SeatBlockStatus.RELEASED, releasedAt: new Date() },
+  });
+  emitSeatEvent('seat:released', existing.scheduleId, [existing.seatId], {
+    reason: 'ADMIN_UNBLOCKED',
+  });
+  await redisCache.delByPrefix('search:buses:');
+  return updated;
+}
+
+export async function saveVisualSeatLayout(input: {
+  id?: string;
+  name: string;
+  totalDecks: number;
+  rows: number;
+  columns: number;
+  schemaMetadata?: Record<string, unknown>;
+  seats: Array<{
+    seatNumber: string;
+    deck: DeckType;
+    row: number;
+    column: number;
+    seatType: SeatType;
+    berthType: BerthType;
+    genderRestriction?: GenderRestriction;
+    objectType?: string;
+    label?: string;
+    priceMultiplier?: number;
+    isWindow?: boolean;
+  }>;
+}) {
+  if (!input.seats.length) {
+    throw new BadRequestError('Seat layout must include at least one seat or element');
+  }
+
+  let targetName = input.name.trim();
+  let version = 1;
+
+  if (input.id) {
+    const existing = await prisma.seatLayout.findUnique({
+      where: { id: input.id },
+      include: { buses: { include: { schedules: { include: { bookings: true } } } } },
+    });
+    if (!existing) throw new NotFoundError('Seat layout not found');
+
+    const hasActiveBookings = existing.buses.some((b) =>
+      b.schedules.some((s) => s.bookings.some((bk) => bk.status === BookingStatus.CONFIRMED))
+    );
+    if (hasActiveBookings) {
+      // Version-lock layouts with sold bookings by creating next version instead of mutating sold seats
+      version = existing.version + 1;
+      targetName = `${existing.name.replace(/\s+v\d+$/, '')} v${version}`;
+    } else {
+      return prisma.$transaction(async (tx) => {
+        await tx.seat.deleteMany({ where: { layoutId: existing.id } });
+        return tx.seatLayout.update({
+          where: { id: existing.id },
+          data: {
+            name: targetName,
+            version: existing.version + 1,
+            totalDecks: input.totalDecks,
+            rows: input.rows,
+            columns: input.columns,
+            schemaMetadata: (input.schemaMetadata ?? {}) as Prisma.InputJsonValue,
+            seats: {
+              create: input.seats.map((s) => ({
+                seatNumber: s.seatNumber,
+                deck: s.deck,
+                row: s.row,
+                column: s.column,
+                seatType: s.seatType,
+                berthType: s.berthType,
+                genderRestriction: s.genderRestriction ?? GenderRestriction.NONE,
+                objectType: s.objectType ?? 'SEAT',
+                label: s.label ?? null,
+                priceMultiplier: s.priceMultiplier ?? 1.0,
+                isWindow: s.isWindow ?? false,
+              })),
+            },
+          },
+          include: { seats: true },
+        });
+      });
+    }
+  }
+
+  return prisma.seatLayout.create({
+    data: {
+      name: targetName,
+      version,
+      totalDecks: input.totalDecks,
+      rows: input.rows,
+      columns: input.columns,
+      schemaMetadata: (input.schemaMetadata ?? {}) as Prisma.InputJsonValue,
+      seats: {
+        create: input.seats.map((s) => ({
+          seatNumber: s.seatNumber,
+          deck: s.deck,
+          row: s.row,
+          column: s.column,
+          seatType: s.seatType,
+          berthType: s.berthType,
+          genderRestriction: s.genderRestriction ?? GenderRestriction.NONE,
+          objectType: s.objectType ?? 'SEAT',
+          label: s.label ?? null,
+          priceMultiplier: s.priceMultiplier ?? 1.0,
+          isWindow: s.isWindow ?? false,
+        })),
+      },
+    },
+    include: { seats: true },
+  });
+}
+
+export async function updateRouteStops(
+  routeId: string,
+  input: {
+    distanceKm?: number;
+    durationMinutes?: number;
+    isPopular?: boolean;
+    isActive?: boolean;
+    stops: Array<{
+      stationId: string;
+      stopOrder: number;
+      offsetMinutes: number;
+      landmark?: string;
+    }>;
+  }
+) {
+  const route = await prisma.busRoute.findUnique({ where: { id: routeId } });
+  if (!route) throw new NotFoundError('Bus route not found');
+
+  return prisma.$transaction(async (tx) => {
+    await tx.routeStop.deleteMany({ where: { routeId } });
+    if (input.stops.length > 0) {
+      await tx.routeStop.createMany({
+        data: input.stops.map((st) => ({
+          routeId,
+          stationId: st.stationId,
+          stopOrder: st.stopOrder,
+          offsetMinutes: st.offsetMinutes,
+          landmark: st.landmark,
+        })),
+      });
+    }
+    return tx.busRoute.update({
+      where: { id: routeId },
+      data: {
+        ...(input.distanceKm !== undefined ? { distanceKm: input.distanceKm } : {}),
+        ...(input.durationMinutes !== undefined
+          ? { durationMinutes: input.durationMinutes }
+          : {}),
+        ...(input.isPopular !== undefined ? { isPopular: input.isPopular } : {}),
+        ...(input.isActive !== undefined ? { isActive: input.isActive } : {}),
+      },
+      include: {
+        originCity: true,
+        destinationCity: true,
+        stops: { include: { station: true }, orderBy: { stopOrder: 'asc' } },
+      },
+    });
+  });
+}
+
+export async function replaceScheduleBus(
+  scheduleId: string,
+  newBusId: string,
+  reason: string,
+  adminSub: string
+) {
+  const [schedule, newBus] = await Promise.all([
+    prisma.busSchedule.findUnique({
+      where: { id: scheduleId },
+      include: {
+        bookings: {
+          where: { status: { in: [BookingStatus.CONFIRMED, BookingStatus.PARTIALLY_CANCELLED] } },
+          select: { id: true, userId: true, pnr: true },
+        },
+        bookingSeats: {
+          where: { status: BookingSeatStatus.CONFIRMED },
+          include: { seat: true },
+        },
+      },
+    }),
+    prisma.bus.findUnique({
+      where: { id: newBusId },
+      include: { seatLayout: { include: { seats: { where: { objectType: 'SEAT' } } } } },
+    }),
+  ]);
+  if (!schedule) throw new NotFoundError('Schedule not found');
+  if (!newBus || !newBus.isActive) throw new NotFoundError('Replacement bus not found or inactive');
+
+  const newSeats = newBus.seatLayout.seats;
+  if (newSeats.length < schedule.bookingSeats.length) {
+    throw new BadRequestError(
+      `Replacement coach only has ${newSeats.length} seats for ${schedule.bookingSeats.length} already booked passengers`
+    );
+  }
+
+  const newSeatByNumber = new Map(newSeats.map((s) => [s.seatNumber, s]));
+  const usedNewSeatIds = new Set<string>();
+  const mappings: Array<{ bookingSeatId: string; oldSeatNumber: string; newSeatId: string; newSeatNumber: string }> = [];
+
+  for (const bs of schedule.bookingSeats) {
+    const exactMatch = newSeatByNumber.get(bs.seat.seatNumber);
+    let chosen = exactMatch && !usedNewSeatIds.has(exactMatch.id) ? exactMatch : undefined;
+    if (!chosen) {
+      chosen = newSeats.find((s) => !usedNewSeatIds.has(s.id));
+    }
+    if (!chosen) {
+      throw new BadRequestError('Unable to map all seats onto the replacement bus');
+    }
+    usedNewSeatIds.add(chosen.id);
+    mappings.push({
+      bookingSeatId: bs.id,
+      oldSeatNumber: bs.seat.seatNumber,
+      newSeatId: chosen.id,
+      newSeatNumber: chosen.seatNumber,
+    });
+  }
+
+  await prisma.$transaction(async (tx) => {
+    for (const m of mappings) {
+      await tx.bookingSeat.update({
+        where: { id: m.bookingSeatId },
+        data: { seatId: m.newSeatId },
+      });
+    }
+    await tx.busSchedule.update({
+      where: { id: scheduleId },
+      data: {
+        busId: newBus.id,
+        replacedFromBusId: schedule.busId,
+      },
+    });
+    for (const b of schedule.bookings) {
+      await tx.notification.create({
+        data: {
+          userId: b.userId,
+          title: 'Bus Coach Updated',
+          body: `Coach for PNR ${b.pnr} updated to ${newBus.name} (${newBus.busNumber}). Reason: ${reason}.`,
+          type: 'BUS_REPLACEMENT',
+          metadata: { bookingId: b.id, scheduleId, newBusNumber: newBus.busNumber },
+        },
+      });
+    }
+  });
+
+  const adminId = await resolveAdminId(adminSub);
+  if (adminId) {
+    await logAdminAction(adminId, 'REPLACE_SCHEDULE_BUS', 'BusSchedule', scheduleId, {
+      oldBusId: schedule.busId,
+      newBusId: newBus.id,
+      reason,
+      mappedSeats: mappings.length,
+    });
+  }
+
+  for (const b of schedule.bookings) {
+    emitUserNotification(b.userId, {
+      title: 'Bus Coach Updated',
+      pnr: b.pnr,
+      newBusNumber: newBus.busNumber,
+    });
+  }
+  await redisCache.delByPrefix('search:buses:');
+  return {
+    scheduleId,
+    newBusId: newBus.id,
+    newBusNumber: newBus.busNumber,
+    remappedCount: mappings.length,
+    mappings,
+  };
+}
+
+export async function updateBusPhotoManifest(
+  busId: string,
+  photos: Array<{
+    category: 'FRONT' | 'SIDE' | 'REAR' | 'INTERIOR' | 'BERTH' | 'WASHROOM';
+    url: string;
+    isActual: boolean;
+    caption?: string;
+    verifiedAt?: string;
+  }>
+) {
+  const existing = await prisma.bus.findUnique({ where: { id: busId } });
+  if (!existing) throw new NotFoundError('Bus not found');
+  const manifest = photos.map((p) => ({
+    ...p,
+    verifiedAt: p.verifiedAt ?? new Date().toISOString(),
+  }));
+  return prisma.bus.update({
+    where: { id: busId },
+    data: {
+      photoManifest: manifest as never,
+      images: manifest.map((m) => m.url) as never,
+    },
+  });
+}
+
+export async function listTripIncidents(operatorId?: string | null) {
+  return prisma.tripIncident.findMany({
+    where: operatorId ? { schedule: { bus: { operatorId } } } : {},
+    include: {
+      reportedBy: {
+        select: { id: true, role: true, profile: { select: { fullName: true } } },
+      },
+      schedule: {
+        select: {
+          id: true,
+          departureTime: true,
+          bus: { select: { name: true, busNumber: true } },
+          route: {
+            select: {
+              originCity: { select: { name: true } },
+              destinationCity: { select: { name: true } },
+            },
+          },
+        },
+      },
+    },
+    orderBy: { createdAt: 'desc' },
+  });
+}
+
+export async function resolveTripIncident(incidentId: string, status: IncidentStatus) {
+  return prisma.tripIncident.update({
+    where: { id: incidentId },
+    data: {
+      status,
+      resolvedAt: status === IncidentStatus.RESOLVED ? new Date() : null,
+    },
+  });
+}
+
+export async function listLiveFleetTelemetry(operatorId?: string | null) {
+  const schedules = await prisma.busSchedule.findMany({
+    where: {
+      isActive: true,
+      ...(operatorId ? { bus: { operatorId } } : {}),
+    },
+    include: {
+      bus: { include: { operator: true } },
+      route: { include: { originCity: true, destinationCity: true } },
+      gpsLocations: { orderBy: { recordedAt: 'desc' }, take: 1 },
+      incidents: { where: { status: { not: IncidentStatus.RESOLVED } } },
+    },
+    orderBy: { departureTime: 'asc' },
+    take: 40,
+  });
+
+  return schedules.map((s) => {
+    const ping = s.gpsLocations[0] ?? null;
+    const staleSeconds = ping
+      ? Math.floor((Date.now() - ping.recordedAt.getTime()) / 1000)
+      : null;
+    return {
+      scheduleId: s.id,
+      status: s.status,
+      departureTime: s.departureTime,
+      busName: s.bus.name,
+      busNumber: s.bus.busNumber,
+      operatorName: s.bus.operator.name,
+      route: `${s.route.originCity.name} → ${s.route.destinationCity.name}`,
+      latestPing: ping,
+      staleSeconds,
+      isStale: !ping || (staleSeconds ?? 999) > 180,
+      openIncidentsCount: s.incidents.length,
+    };
+  });
 }

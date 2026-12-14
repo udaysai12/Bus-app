@@ -9,6 +9,8 @@ export const updateMeSchema = z.object({
   dateOfBirth: z.string().datetime().optional(),
   gender: z.nativeEnum(Gender).optional(),
   preferredLanguage: z.string().min(2).max(10).optional(),
+  emergencyContactName: z.string().trim().min(2).max(100).nullable().optional(),
+  emergencyContactPhone: z.string().trim().min(8).max(20).nullable().optional(),
   savedRoutes: z.array(z.record(z.unknown())).optional(),
   privacySettings: z.record(z.unknown()).optional(),
   fcmToken: z.string().min(10).optional(),

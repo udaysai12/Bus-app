@@ -3,8 +3,16 @@ model User {
   email        String?   @unique
   phone        String?   @unique
   passwordHash String    @map("password_hash")
-  role         UserRole  @default(CUSTOMER)
-  isVerified   Boolean   @default(false) @map("is_verified")
+  role                  UserRole  @default(CUSTOMER)
+  operatorId            String?   @map("operator_id")
+  branchId              String?   @map("branch_id")
+  counterId             String?   @map("counter_id")
+  loyaltyPoints         Int       @default(0) @map("loyalty_points")
+  referralCode          String?   @unique @map("referral_code")
+  referredByUserId      String?   @map("referred_by_user_id")
+  emergencyContactName  String?   @map("emergency_contact_name")
+  emergencyContactPhone String?   @map("emergency_contact_phone")
+  isVerified            Boolean   @default(false) @map("is_verified")
   isActive     Boolean   @default(true) @map("is_active")
   fcmToken     String?   @map("fcm_token")
   deletedAt    DateTime? @map("deleted_at")
@@ -21,9 +29,21 @@ model User {
   notificationPref UserNotificationPreference?
   supportTickets   SupportTicket[]
   adminUser        AdminUser?
+  staffProfile        StaffProfile?
+  tripAssignments     TripAssignment[] @relation("ConductorAssignments")
+  driverAssignments   TripAssignment[] @relation("DriverAssignments")
+  ticketScans         TicketScan[]
+  chatMessages        TripChatMessage[]
+  loyaltyTransactions LoyaltyTransaction[]
+  gpsLocations        GpsLocation[]
+  inspections         VehicleInspection[]
+  reportedIncidents   TripIncident[]
+  seatBlocks          SeatBlock[]
+  journeyShares       JourneyShare[]
 
   @@index([email])
   @@index([phone])
+  @@index([operatorId])
   @@map("users")
 }
 
@@ -94,4 +114,38 @@ model Passenger {
 
   @@index([userId])
   @@map("passengers")
+}
+
+model StaffProfile {
+  id            String   @id @default(uuid())
+  userId        String   @unique @map("user_id")
+  operatorId    String   @map("operator_id")
+  branchId      String?  @map("branch_id")
+  counterId     String?  @map("counter_id")
+  staffCode     String   @unique @map("staff_code")
+  designation   String   @default("CONDUCTOR")
+  licenseNumber String?  @map("license_number")
+  isActive      Boolean  @default(true) @map("is_active")
+  createdAt     DateTime @default(now()) @map("created_at")
+  updatedAt     DateTime @updatedAt @map("updated_at")
+
+  user     User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  operator BusOperator @relation(fields: [operatorId], references: [id])
+
+  @@index([operatorId])
+  @@map("staff_profiles")
+}
+
+model LoyaltyTransaction {
+  id        String   @id @default(uuid())
+  userId    String   @map("user_id")
+  bookingId String?  @map("booking_id")
+  points    Int
+  reason    String
+  createdAt DateTime @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@map("loyalty_transactions")
 }

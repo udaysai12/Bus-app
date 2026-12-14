@@ -32,4 +32,9 @@ abstract final class AppRoutes {
   static const String savedPassengers = '/saved-passengers';
   static const String support = '/support';
   static const String legal = '/legal';
+
+  static const String conductorTrips = '/conductor/trips';
+  static const String conductorTripDetail = '/conductor/trip-detail';
+  static const String driverTrips = '/driver/trips';
+  static const String tripChat = '/trip-chat';
 }

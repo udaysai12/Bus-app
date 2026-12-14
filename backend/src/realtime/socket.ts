@@ -178,6 +178,37 @@ export function initSocket(server: HttpServer): Server {
       }
     });
 
+    socket.on('conductor:join', (scheduleId: string) => {
+      const role = (socket.data.user as AuthPayload | undefined)?.role;
+      if (
+        typeof scheduleId === 'string' &&
+        scheduleId.length > 0 &&
+        (role === 'CONDUCTOR' || role === 'ADMIN' || role === 'SUPER_ADMIN')
+      ) {
+        socket.join(`schedule:${scheduleId}`);
+        socket.join(`conductor:${scheduleId}`);
+      }
+    });
+
+    socket.on('conductor:leave', (scheduleId: string) => {
+      if (typeof scheduleId === 'string' && scheduleId.length > 0) {
+        socket.leave(`conductor:${scheduleId}`);
+      }
+    });
+
+    socket.on('chat:join', (bookingId: string) => {
+      const userId = (socket.data.user as AuthPayload | undefined)?.sub;
+      if (userId && typeof bookingId === 'string' && bookingId.length > 0) {
+        socket.join(`trip-chat:${bookingId}`);
+      }
+    });
+
+    socket.on('chat:leave', (bookingId: string) => {
+      if (typeof bookingId === 'string' && bookingId.length > 0) {
+        socket.leave(`trip-chat:${bookingId}`);
+      }
+    });
+
     socket.on(
       'seat:preview',
       (rawPayload: { scheduleId?: unknown; action?: unknown; seatIds?: unknown }) => {
@@ -302,4 +333,57 @@ export function emitSeatEvent(
 export function emitUserNotification(userId: string, payload: Record<string, unknown>): void {
   if (!io) return;
   io.to(`user:${userId}`).emit('notification:new', payload);
+}
+
+export function emitBoardingUpdated(
+  scheduleId: string,
+  payload: Record<string, unknown>
+): void {
+  if (!io) return;
+  const body = {
+    scheduleId,
+    timestamp: new Date().toISOString(),
+    ...payload,
+  };
+  io.to(`conductor:${scheduleId}`).emit('boarding:updated', body);
+  io.to(`schedule:${scheduleId}`).emit('boarding:updated', body);
+}
+
+export function emitTripChatMessage(
+  bookingId: string,
+  recipientUserIds: string[],
+  messagePayload: Record<string, unknown>
+): void {
+  if (!io) return;
+  io.to(`trip-chat:${bookingId}`).emit('chat:message', messagePayload);
+  for (const uid of recipientUserIds) {
+    if (uid) {
+      io.to(`user:${uid}`).emit('chat:message', messagePayload);
+    }
+  }
+}
+
+export function emitTripLocation(
+  scheduleId: string,
+  payload: Record<string, unknown>
+): void {
+  if (!io) return;
+  io.to(`schedule:${scheduleId}`).emit('trip:location', payload);
+  io.to(`conductor:${scheduleId}`).emit('trip:location', payload);
+}
+
+export function emitScheduleStatus(scheduleId: string, status: string): void {
+  if (!io) return;
+  const payload = { scheduleId, status, timestamp: new Date().toISOString() };
+  io.to(`schedule:${scheduleId}`).emit('trip:status', payload);
+  io.to(`conductor:${scheduleId}`).emit('trip:status', payload);
+}
+
+export function emitTripIncident(
+  scheduleId: string,
+  incident: Record<string, unknown>
+): void {
+  if (!io) return;
+  io.to(`schedule:${scheduleId}`).emit('trip:incident', incident);
+  io.to(`conductor:${scheduleId}`).emit('trip:incident', incident);
 }

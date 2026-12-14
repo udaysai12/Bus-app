@@ -9,6 +9,7 @@ import {
 } from '../../utils/apiResponse';
 import { generateCancellationRef, generateRefundRef } from '../../utils/generators';
 import { emitSeatEvent, emitUserNotification } from '../../realtime/socket';
+import { recordRefundLedger } from '../finance/ledger.helper';
 
 export const cancelBookingSchema = z.object({
   reason: z.string().trim().min(3).max(300).default('Change of travel plans'),
@@ -41,7 +42,7 @@ export async function cancelBooking(
     where: { id: bookingId },
     include: {
       seats: { include: { seat: true } },
-      schedule: true,
+      schedule: { include: { bus: true } },
     },
   });
 
@@ -73,9 +74,15 @@ export async function cancelBooking(
 
   const cancellingAll = seatsToCancel.length === activeSeats.length;
   const seatFareTotal = seatsToCancel.reduce((sum, s) => sum + s.fare, 0);
+  // Proportional coupon discount reversal so partial cancellations don't over-refund discounted tickets
+  const proportionalDiscount =
+    booking.discountAmount > 0 && booking.baseFare > 0
+      ? Math.round((booking.discountAmount * (seatFareTotal / booking.baseFare)) * 100) / 100
+      : 0;
+  const refundableBase = Math.max(0, seatFareTotal - proportionalDiscount);
   const { cancellationFee, refundAmount, feePercentage } = calculateCancellationCharges(
     booking.schedule.departureTime,
-    seatFareTotal
+    refundableBase
   );
 
   const result = await prisma.$transaction(async (tx) => {
@@ -121,6 +128,15 @@ export async function cancelBooking(
         status: refundAmount > 0 ? RefundStatus.PROCESSING : RefundStatus.COMPLETED,
         processedAt: refundAmount === 0 ? new Date() : null,
       },
+    });
+
+    await recordRefundLedger(tx, {
+      operatorId: booking.schedule.bus.operatorId,
+      bookingId,
+      refundId: refund.id,
+      refundRef: refund.refundRef,
+      pnr: booking.pnr,
+      refundAmount,
     });
 
     await tx.notification.create({

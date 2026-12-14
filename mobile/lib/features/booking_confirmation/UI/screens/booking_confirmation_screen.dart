@@ -74,6 +74,14 @@ class _BookingConfirmationScreenState extends State<BookingConfirmationScreen> {
                 const SizedBox(height: 14),
                 AnimatedStaggerItem(
                   index: 2,
+                  child: TicketQrCard(
+                    pnr: pnr,
+                    qrToken: widget.booking['qrToken']?.toString(),
+                  ),
+                ),
+                const SizedBox(height: 14),
+                AnimatedStaggerItem(
+                  index: 2,
                   child: Row(
                     children: [
                       Expanded(
@@ -118,6 +126,19 @@ class _BookingConfirmationScreenState extends State<BookingConfirmationScreen> {
                         ),
                       ),
                     ],
+                  ),
+                ),
+                const SizedBox(height: 14),
+                Card(
+                  child: ListTile(
+                    leading: const Icon(Icons.swap_horiz_rounded),
+                    title: const Text(
+                      'Need a return ticket?',
+                      style: TextStyle(fontWeight: FontWeight.w700),
+                    ),
+                    subtitle: const Text('Search reverse route schedules & smart return options'),
+                    trailing: const Icon(Icons.chevron_right_rounded),
+                    onTap: () => AppNavigator.resetRoot(context, AppRoutes.home),
                   ),
                 ),
               ],

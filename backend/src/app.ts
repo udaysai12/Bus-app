@@ -24,6 +24,14 @@ import notificationsRoutes from './modules/notifications/notifications.routes';
 import reviewsRoutes from './modules/reviews/reviews.routes';
 import supportRoutes from './modules/support/support.routes';
 import adminRoutes from './modules/admin/admin.routes';
+import conductorRoutes from './modules/conductor/conductor.routes';
+import counterRoutes from './modules/counter/counter.routes';
+import driverRoutes from './modules/driver/driver.routes';
+import financeRoutes from './modules/finance/finance.routes';
+import pricingRoutes from './modules/pricing/pricing.routes';
+import tripChatRoutes from './modules/trip-chat/tripChat.routes';
+import * as bookingsService from './modules/bookings/bookings.service';
+import { sendSuccess } from './utils/apiResponse';
 
 export function createApp() {
   const app = express();
@@ -94,12 +102,27 @@ export function createApp() {
   app.use(prefix, boardingDroppingRoutes);
   app.use(prefix, couponsRoutes);
   app.use(`${prefix}/bookings`, bookingsRoutes);
+  app.use(`${prefix}/bookings`, tripChatRoutes);
   app.use(`${prefix}/payments`, paymentsRoutes);
   app.use(prefix, cancellationsRoutes);
   app.use(`${prefix}/notifications`, notificationsRoutes);
   app.use(`${prefix}/reviews`, reviewsRoutes);
   app.use(`${prefix}/support`, supportRoutes);
+  app.use(`${prefix}/pricing`, pricingRoutes);
+  app.use(`${prefix}/counter`, counterRoutes);
+  app.use(`${prefix}/driver`, driverRoutes);
+  app.use(`${prefix}/admin`, financeRoutes);
   app.use(`${prefix}/admin`, adminRoutes);
+  app.use(`${prefix}/conductor`, conductorRoutes);
+
+  app.get(`${prefix}/journey-share/:token`, async (req, res, next) => {
+    try {
+      const data = await bookingsService.getPublicJourneyShare(String(req.params.token));
+      sendSuccess(res, data, 'Journey share telemetry retrieved');
+    } catch (err) {
+      next(err);
+    }
+  });
 
   app.use(notFoundHandler);
   app.use(errorHandler);

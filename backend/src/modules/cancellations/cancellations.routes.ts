@@ -10,10 +10,10 @@ import {
 } from './cancellations.service';
 
 const router = Router();
-router.use(requireAuth);
 
 router.post(
   '/bookings/:bookingId/cancel',
+  requireAuth,
   validateRequest({ body: cancelBookingSchema }),
   async (req: Request, res: Response, next: NextFunction) => {
     try {
@@ -32,7 +32,10 @@ router.post(
   }
 );
 
-router.get('/bookings/:bookingId/refund', async (req: Request, res: Response, next: NextFunction) => {
+router.get(
+  '/bookings/:bookingId/refund',
+  requireAuth,
+  async (req: Request, res: Response, next: NextFunction) => {
   try {
     const isAdmin =
       req.user!.role === UserRole.ADMIN || req.user!.role === UserRole.SUPER_ADMIN;

@@ -4,9 +4,13 @@ import * as seatService from './seatReservations.service';
 
 export async function getSeats(req: Request, res: Response, next: NextFunction): Promise<void> {
   try {
+    const fromStopOrder = req.query.fromStopOrder ? Number(req.query.fromStopOrder) : undefined;
+    const toStopOrder = req.query.toStopOrder ? Number(req.query.toStopOrder) : undefined;
     const data = await seatService.getScheduleSeats(
       String(req.params.scheduleId),
-      req.user?.sub
+      req.user?.sub,
+      fromStopOrder,
+      toStopOrder
     );
     sendSuccess(res, data, 'Seat layout retrieved');
   } catch (err) {
@@ -22,7 +26,9 @@ export async function reserve(req: Request, res: Response, next: NextFunction): 
       String(req.params.scheduleId),
       req.user!.sub,
       req.body.seatIds,
-      idempotencyKey
+      idempotencyKey,
+      req.body.fromStopOrder,
+      req.body.toStopOrder
     );
     sendSuccess(res, data, 'Seats temporarily reserved', 201);
   } catch (err) {

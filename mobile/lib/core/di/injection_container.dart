@@ -6,6 +6,8 @@ import '../storage/local_storage.dart';
 import '../storage/secure_storage.dart';
 import '../../features/authentication/repository/auth_repository.dart';
 import '../../features/booking_summary/repository/booking_repository.dart';
+import '../../features/conductor/repository/conductor_repository.dart';
+import '../../features/driver/repository/driver_repository.dart';
 import '../../features/locations/repository/locations_repository.dart';
 import '../../features/search/repository/search_repository.dart';
 import '../../features/seat_selection/repository/seat_repository.dart';
@@ -47,5 +49,11 @@ Future<void> initDependencies() async {
   );
   sl.registerLazySingleton<BookingRepository>(
     () => BookingRepository(dioClient: sl<DioClient>()),
+  );
+  sl.registerLazySingleton<ConductorRepository>(
+    () => ConductorRepository(dioClient: sl<DioClient>()),
+  );
+  sl.registerLazySingleton<DriverRepository>(
+    () => DriverRepository(dioClient: sl<DioClient>()),
   );
 }

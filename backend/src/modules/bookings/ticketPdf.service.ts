@@ -17,6 +17,7 @@ export interface TicketPdfPayload {
   droppingPoint: string;
   contactPhone: string;
   contactEmail: string;
+  qrToken?: string | null;
   totalAmount: number;
   passengers: Array<{
     fullName: string;
@@ -70,6 +71,10 @@ export async function generateAndUploadTicketPdf(payload: TicketPdfPayload): Pro
 
     doc.moveDown(1.2);
     doc.fontSize(13).fillColor('#C62835').text(`Total Paid: INR ${payload.totalAmount.toFixed(2)}`);
+    if (payload.qrToken) {
+      doc.moveDown(0.5);
+      doc.fontSize(8.5).fillColor('#555A60').text(`QR Verification Token: ${payload.qrToken}`);
+    }
     doc.moveDown(1);
     doc
       .fontSize(9)

@@ -51,7 +51,10 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
 
     final authState = ref.read(authProvider);
     if (authState.isAuthenticated) {
-      AppNavigator.resetRoot(context, AppRoutes.home);
+      AppNavigator.resetRoot(
+        context,
+        AppNavigator.homeRouteForRole(authState.user?.role),
+      );
       return;
     }
 

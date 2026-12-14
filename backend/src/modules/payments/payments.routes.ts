@@ -6,6 +6,22 @@ import { createPaymentSchema, verifyPaymentSchema } from './payments.schema';
 import * as paymentsService from './payments.service';
 
 const router = Router();
+
+router.post('/webhook', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const signature = req.header('x-razorpay-signature') ?? undefined;
+    const rawBody = JSON.stringify(req.body ?? {});
+    const data = await paymentsService.handlePaymentWebhook({
+      rawBody,
+      signature,
+      body: req.body ?? {},
+    });
+    sendSuccess(res, data, 'Webhook processed');
+  } catch (err) {
+    next(err);
+  }
+});
+
 router.use(requireAuth);
 
 router.post(

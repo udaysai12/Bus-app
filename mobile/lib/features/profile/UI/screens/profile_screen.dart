@@ -1,8 +1,12 @@
 import 'dart:typed_data';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../app/routes/app_navigator.dart';
 import '../../../../app/routes/route_names.dart';
+import '../../../../core/di/injection_container.dart';
+import '../../../../core/network/api_endpoints.dart';
+import '../../../../core/network/dio_client.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/widgets/app_button.dart';
 import '../../../../core/widgets/common_app_bar.dart';
@@ -83,6 +87,83 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     } else {
       final err = ref.read(authProvider).errorMessage;
       ShowSnackBar.error((err != null && err.isNotEmpty) ? err : 'Failed to update profile');
+    }
+  }
+
+  Future<void> _openLoyaltyDialog() async {
+    try {
+      final res = await sl<DioClient>().get(ApiEndpoints.userLoyalty);
+      final data = res['data'] as Map<String, dynamic>? ?? const {};
+      final points = (data['loyaltyPoints'] as num?)?.toInt() ?? 0;
+      final code = data['referralCode']?.toString() ?? '';
+      final canApply = data['canApplyReferral'] == true;
+      final refCtrl = TextEditingController();
+      if (!mounted) return;
+      await showDialog<void>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('LSD Loyalty & Referrals'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                '$points Loyalty Points',
+                style: const TextStyle(
+                  fontSize: 20,
+                  fontWeight: FontWeight.w800,
+                  color: AppColors.accentRed,
+                ),
+              ),
+              const SizedBox(height: 8),
+              if (code.isNotEmpty)
+                Row(
+                  children: [
+                    Expanded(child: Text('Your Referral Code: $code')),
+                    IconButton(
+                      onPressed: () {
+                        Clipboard.setData(ClipboardData(text: code));
+                        ShowSnackBar.success('Copied $code');
+                      },
+                      icon: const Icon(Icons.copy_rounded, size: 18),
+                    ),
+                  ],
+                ),
+              if (canApply) ...[
+                const SizedBox(height: 8),
+                TextField(
+                  controller: refCtrl,
+                  decoration: const InputDecoration(
+                    labelText: 'Have a friend\'s referral code?',
+                  ),
+                ),
+              ],
+            ],
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Close')),
+            if (canApply)
+              FilledButton(
+                onPressed: () async {
+                  if (refCtrl.text.trim().isEmpty) return;
+                  Navigator.pop(ctx);
+                  try {
+                    await sl<DioClient>().post(
+                      ApiEndpoints.applyReferral,
+                      data: {'referralCode': refCtrl.text.trim()},
+                    );
+                    ShowSnackBar.success('Referral bonus points credited!');
+                  } catch (e) {
+                    ShowSnackBar.error(e.toString());
+                  }
+                },
+                child: const Text('Apply Code'),
+              ),
+          ],
+        ),
+      );
+    } catch (e) {
+      ShowSnackBar.error(e.toString());
     }
   }
 
@@ -222,6 +303,13 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                         subtitle: 'Manage frequent co-traveler profiles',
                         iconTint: AppColors.accentRed,
                         onTap: () => AppNavigator.push(context, AppRoutes.savedPassengers),
+                      ),
+                      ProfileMenuTile(
+                        icon: Icons.stars_rounded,
+                        title: 'Loyalty & Referrals',
+                        subtitle: 'Earn points & invite friends for bonus credits',
+                        iconTint: AppColors.warning,
+                        onTap: _openLoyaltyDialog,
                       ),
                     ],
                   ),

@@ -1,9 +1,14 @@
+import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../features/authentication/authentication.dart';
 import '../../features/boarding_points/boarding_points.dart';
 import '../../features/booking_confirmation/booking_confirmation.dart';
 import '../../features/booking_summary/booking_summary.dart';
 import '../../features/cancellations/cancellations.dart';
+import '../../features/conductor/UI/screens/conductor_trip_detail_screen.dart';
+import '../../features/conductor/UI/screens/conductor_trips_screen.dart';
+import '../../features/driver/UI/screens/driver_trips_screen.dart';
 import '../../features/home/home.dart';
 import '../../features/locations/locations.dart';
 import '../../features/my_bookings/my_bookings.dart';
@@ -16,9 +21,32 @@ import '../../features/profile/profile.dart';
 import '../../features/search/search.dart';
 import '../../features/seat_selection/seat_selection.dart';
 import '../../features/support/support.dart';
+import '../../features/trip_chat/UI/screens/trip_chat_screen.dart';
 import '../shell/main_navigation_shell.dart';
 import 'app_transitions.dart';
 import 'route_names.dart';
+
+String? guardConductorRoute(BuildContext context, GoRouterState state) {
+  final auth = ProviderScope.containerOf(context, listen: false).read(authProvider);
+  if (auth.user == null) {
+    return AppRoutes.login;
+  }
+  if (auth.user!.role.toUpperCase() != 'CONDUCTOR') {
+    return AppRoutes.home;
+  }
+  return null;
+}
+
+String? guardDriverRoute(BuildContext context, GoRouterState state) {
+  final auth = ProviderScope.containerOf(context, listen: false).read(authProvider);
+  if (auth.user == null) {
+    return AppRoutes.login;
+  }
+  if (auth.user!.role.toUpperCase() != 'DRIVER') {
+    return AppRoutes.home;
+  }
+  return null;
+}
 
 GoRouter createAppRouter() {
   return GoRouter(
@@ -177,6 +205,43 @@ GoRouter createAppRouter() {
         path: AppRoutes.legal,
         pageBuilder: (_, state) =>
             AppPageTransitions.slideFade(state: state, child: const LegalScreen()),
+      ),
+      GoRoute(
+        path: AppRoutes.conductorTrips,
+        redirect: guardConductorRoute,
+        pageBuilder: (_, state) =>
+            AppPageTransitions.fade(state: state, child: const ConductorTripsScreen()),
+      ),
+      GoRoute(
+        path: AppRoutes.conductorTripDetail,
+        redirect: guardConductorRoute,
+        pageBuilder: (_, state) {
+          final scheduleId = state.extra?.toString() ?? '';
+          return AppPageTransitions.slideFade(
+            state: state,
+            child: ConductorTripDetailScreen(scheduleId: scheduleId),
+          );
+        },
+      ),
+      GoRoute(
+        path: AppRoutes.driverTrips,
+        redirect: guardDriverRoute,
+        pageBuilder: (_, state) =>
+            AppPageTransitions.fade(state: state, child: const DriverTripsScreen()),
+      ),
+      GoRoute(
+        path: AppRoutes.tripChat,
+        pageBuilder: (_, state) {
+          final args = (state.extra as Map<String, dynamic>?) ?? const {};
+          return AppPageTransitions.slideFade(
+            state: state,
+            child: TripChatScreen(
+              bookingId: args['bookingId']?.toString() ?? '',
+              pnr: args['pnr']?.toString(),
+              peerName: args['peerName']?.toString(),
+            ),
+          );
+        },
       ),
     ],
   );

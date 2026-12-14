@@ -15,6 +15,139 @@ import {
   NotFoundError,
 } from '../../utils/apiResponse';
 import { emitSeatEvent, emitUserNotification } from '../../realtime/socket';
+import { signBookingQrToken } from '../../utils/qrToken';
+import {
+  awardBookingLoyaltyPoints,
+  recordBookingLedger,
+} from '../finance/ledger.helper';
+
+export function verifyWebhookSignature(rawBody: string, signature?: string): boolean {
+  const secret = env.RAZORPAY_WEBHOOK_SECRET || env.RAZORPAY_KEY_SECRET;
+  if (!secret) {
+    return env.NODE_ENV !== 'production';
+  }
+  if (!signature) return false;
+  const expected = crypto.createHmac('sha256', secret).update(rawBody).digest('hex');
+  const a = Buffer.from(signature, 'utf8');
+  const b = Buffer.from(expected, 'utf8');
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
+}
+
+async function finalizePaymentSuccess(
+  paymentId: string,
+  gatewayPaymentId: string | undefined,
+  gatewaySignature: string | undefined,
+  eventType: string,
+  rawPayload: unknown
+) {
+  const payment = await prisma.payment.findUnique({
+    where: { id: paymentId },
+    include: {
+      booking: {
+        include: {
+          seats: true,
+          schedule: {
+            include: {
+              bus: { include: { operator: true } },
+              route: { include: { originCity: true, destinationCity: true } },
+            },
+          },
+        },
+      },
+    },
+  });
+  if (!payment) throw new NotFoundError('Payment record not found');
+  if (payment.status === PaymentStatus.SUCCESS) {
+    return { payment, bookingStatus: payment.booking.status, alreadyProcessed: true };
+  }
+
+  const confirmed = await prisma.$transaction(
+    async (tx) => {
+      const p = await tx.payment.update({
+        where: { id: payment.id },
+        data: {
+          status: PaymentStatus.SUCCESS,
+          gatewayPaymentId: gatewayPaymentId ?? `pay_mock_${Date.now()}`,
+          gatewaySignature: gatewaySignature ?? 'verified_sig',
+          paidAt: new Date(),
+        },
+      });
+      await tx.paymentTransaction.create({
+        data: {
+          paymentId: payment.id,
+          eventType,
+          gatewayTxnId: p.gatewayPaymentId,
+          status: PaymentStatus.SUCCESS,
+          rawPayload: rawPayload as never,
+        },
+      });
+      const qrToken =
+        payment.booking.qrToken ??
+        signBookingQrToken({
+          bookingId: payment.bookingId,
+          pnr: payment.booking.pnr,
+          scheduleId: payment.booking.scheduleId,
+        });
+      await tx.booking.update({
+        where: { id: payment.bookingId },
+        data: { status: BookingStatus.CONFIRMED, qrToken },
+      });
+      await tx.bookingSeat.updateMany({
+        where: { bookingId: payment.bookingId, status: BookingSeatStatus.CANCELLED },
+        data: { status: BookingSeatStatus.CONFIRMED },
+      });
+      if (payment.booking.reservationId) {
+        await tx.seatReservation.updateMany({
+          where: { groupId: payment.booking.reservationId },
+          data: { status: ReservationStatus.CONVERTED },
+        });
+      }
+      if (payment.booking.couponCode && payment.booking.discountAmount > 0) {
+        await tx.coupon.updateMany({
+          where: { code: payment.booking.couponCode },
+          data: { spentBudget: { increment: payment.booking.discountAmount } },
+        });
+      }
+      await recordBookingLedger(
+        tx,
+        { ...payment.booking, paymentMethodLabel: payment.provider },
+        { paymentId: payment.id }
+      );
+      await awardBookingLoyaltyPoints(
+        tx,
+        payment.booking.userId,
+        payment.bookingId,
+        payment.booking.pnr,
+        payment.booking.totalAmount
+      );
+      await tx.notification.create({
+        data: {
+          userId: payment.booking.userId,
+          title: 'Booking Confirmed!',
+          body: `Your LSD Travels ticket (PNR: ${payment.booking.pnr}) from ${payment.booking.schedule.route.originCity.name} to ${payment.booking.schedule.route.destinationCity.name} is confirmed.`,
+          type: 'BOOKING',
+          metadata: { bookingId: payment.bookingId, pnr: payment.booking.pnr },
+        },
+      });
+      return p;
+    },
+    { maxWait: 10000, timeout: 20000 }
+  );
+
+  emitSeatEvent(
+    'seat:booked',
+    payment.booking.scheduleId,
+    payment.booking.seats.map((s) => s.seatId),
+    { bookingId: payment.bookingId }
+  );
+  emitUserNotification(payment.booking.userId, {
+    title: 'Booking Confirmed!',
+    pnr: payment.booking.pnr,
+    bookingId: payment.bookingId,
+  });
+
+  return { payment: confirmed, bookingStatus: BookingStatus.CONFIRMED, alreadyProcessed: false };
+}
 
 export async function createPaymentOrder(
   userId: string,
@@ -170,67 +303,75 @@ export async function verifyPayment(
     return { payment: updated, bookingStatus: BookingStatus.FAILED };
   }
 
-  const confirmed = await prisma.$transaction(
-    async (tx) => {
-      const p = await tx.payment.update({
-        where: { id: payment.id },
-        data: {
-          status: PaymentStatus.SUCCESS,
-          gatewayPaymentId: input.gatewayPaymentId ?? `pay_mock_${Date.now()}`,
-          gatewaySignature: input.gatewaySignature ?? 'mock_verified_sig',
-          paidAt: new Date(),
-        },
-      });
-      await tx.paymentTransaction.create({
-        data: {
-          paymentId: payment.id,
-          eventType: 'PAYMENT_CAPTURED',
-          gatewayTxnId: p.gatewayPaymentId,
-          status: PaymentStatus.SUCCESS,
-          rawPayload: input as never,
-        },
-      });
-      await tx.booking.update({
-        where: { id: payment.bookingId },
-        data: { status: BookingStatus.CONFIRMED },
-      });
-      await tx.bookingSeat.updateMany({
-        where: { bookingId: payment.bookingId, status: BookingSeatStatus.CANCELLED },
-        data: { status: BookingSeatStatus.CONFIRMED },
-      });
-      if (payment.booking.reservationId) {
-        await tx.seatReservation.updateMany({
-          where: { groupId: payment.booking.reservationId },
-          data: { status: ReservationStatus.CONVERTED },
-        });
-      }
-      await tx.notification.create({
-        data: {
-          userId,
-          title: 'Booking Confirmed!',
-          body: `Your LSD Travels ticket (PNR: ${payment.booking.pnr}) from ${payment.booking.schedule.route.originCity.name} to ${payment.booking.schedule.route.destinationCity.name} is confirmed.`,
-          type: 'BOOKING',
-          metadata: { bookingId: payment.bookingId, pnr: payment.booking.pnr },
-        },
-      });
-      return p;
+  const finalized = await finalizePaymentSuccess(
+    payment.id,
+    input.gatewayPaymentId,
+    input.gatewaySignature,
+    'PAYMENT_CAPTURED',
+    input
+  );
+  return { payment: finalized.payment, bookingStatus: finalized.bookingStatus };
+}
+
+export async function handlePaymentWebhook(input: {
+  rawBody: string;
+  signature?: string;
+  body: {
+    event?: string;
+    orderId?: string;
+    paymentId?: string;
+    gatewayPaymentId?: string;
+    payload?: { payment?: { entity?: { id?: string; order_id?: string; status?: string } } };
+  };
+}) {
+  if (!verifyWebhookSignature(input.rawBody, input.signature)) {
+    throw new BadRequestError('Invalid webhook signature', 'WEBHOOK_SIGNATURE_INVALID');
+  }
+
+  const orderId =
+    input.body.orderId ?? input.body.payload?.payment?.entity?.order_id;
+  const gatewayPaymentId =
+    input.body.gatewayPaymentId ?? input.body.payload?.payment?.entity?.id;
+  const event = (input.body.event ?? 'payment.captured').toLowerCase();
+
+  const payment = await prisma.payment.findFirst({
+    where: {
+      OR: [
+        ...(input.body.paymentId ? [{ id: input.body.paymentId }] : []),
+        ...(orderId ? [{ gatewayOrderId: orderId }] : []),
+      ],
     },
-    { maxWait: 10000, timeout: 20000 }
-  );
-
-  emitSeatEvent(
-    'seat:booked',
-    payment.booking.scheduleId,
-    payment.booking.seats.map((s) => s.seatId),
-    { bookingId: payment.bookingId }
-  );
-  emitUserNotification(userId, {
-    title: 'Booking Confirmed!',
-    pnr: payment.booking.pnr,
-    bookingId: payment.bookingId,
   });
+  if (!payment) {
+    throw new NotFoundError('Payment matching webhook order/id was not found');
+  }
 
-  return { payment: confirmed, bookingStatus: BookingStatus.CONFIRMED };
+  if (event.includes('captured') || event.includes('paid') || event === 'success') {
+    const res = await finalizePaymentSuccess(
+      payment.id,
+      gatewayPaymentId,
+      input.signature ?? 'webhook_verified',
+      'WEBHOOK_CAPTURED',
+      input.body
+    );
+    return {
+      processed: true,
+      alreadyProcessed: res.alreadyProcessed,
+      bookingStatus: res.bookingStatus,
+      paymentId: payment.id,
+    };
+  }
+
+  await prisma.paymentTransaction.create({
+    data: {
+      paymentId: payment.id,
+      eventType: `WEBHOOK_${event.toUpperCase()}`,
+      gatewayTxnId: gatewayPaymentId,
+      status: payment.status,
+      rawPayload: input.body as never,
+    },
+  });
+  return { processed: true, bookingStatus: payment.status, paymentId: payment.id };
 }
 
 export async function getPaymentById(paymentId: string, userId: string) {

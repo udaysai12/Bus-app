@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:qr_flutter/qr_flutter.dart';
 import '../../../../app/routes/app_navigator.dart';
 import '../../../../app/routes/route_names.dart';
 import '../../../../core/di/injection_container.dart';
@@ -13,6 +15,7 @@ import '../../../../core/utils/ticket_document_service.dart';
 import '../../../../core/widgets/common_app_bar.dart';
 import '../../../../core/widgets/common_scaffold.dart';
 import '../../../../core/widgets/show_snack_bar.dart';
+import '../../../booking_confirmation/booking_confirmation.dart';
 import '../../../booking_summary/booking_summary.dart';
 import '../widgets/booking_detail_widgets.dart';
 
@@ -59,6 +62,153 @@ class _BookingDetailScreenState extends ConsumerState<BookingDetailScreen> {
   Future<void> _shareTicketPdf() async {
     try {
       await TicketDocumentService.shareTicketDocument(widget.booking);
+    } catch (e) {
+      ShowSnackBar.error(e.toString());
+    }
+  }
+
+  Future<void> _shareLiveJourneyLink() async {
+    final bookingId = widget.booking['id']?.toString() ?? '';
+    if (bookingId.isEmpty) return;
+    try {
+      final res = await sl<DioClient>().post(ApiEndpoints.shareJourney(bookingId));
+      final data = res['data'] as Map<String, dynamic>? ?? const {};
+      final token = data['token']?.toString() ?? '';
+      final shareUrl = data['sharePath']?.toString() ?? '/journey-share/$token';
+      await Clipboard.setData(ClipboardData(text: shareUrl));
+      ShowSnackBar.success('Live journey link copied: $shareUrl');
+    } catch (e) {
+      ShowSnackBar.error(e.toString());
+    }
+  }
+
+  Future<void> _openLuggageTags() async {
+    final bookingId = widget.booking['id']?.toString() ?? '';
+    if (bookingId.isEmpty) return;
+    try {
+      final client = sl<DioClient>();
+      var res = await client.get(ApiEndpoints.bookingLuggageTags(bookingId));
+      var tags = (res['data'] as List<dynamic>? ?? const [])
+          .whereType<Map<String, dynamic>>()
+          .toList();
+      if (tags.isEmpty) {
+        final created = await client.post(
+          ApiEndpoints.bookingLuggageTags(bookingId),
+          data: {'description': 'Checked Baggage'},
+        );
+        final item = created['data'] as Map<String, dynamic>?;
+        if (item != null) tags = [item];
+      }
+      if (!mounted || tags.isEmpty) return;
+      final tagCode = tags.first['tagCode']?.toString() ?? '';
+      await showDialog<void>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('Luggage QR Tag'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              QrImageView(data: tagCode, size: 156, backgroundColor: Colors.white),
+              const SizedBox(height: 10),
+              Text(tagCode, style: const TextStyle(fontWeight: FontWeight.w800)),
+              const SizedBox(height: 4),
+              const Text(
+                'Show this tag to conductor when loading or claiming luggage.',
+                textAlign: TextAlign.center,
+                style: TextStyle(fontSize: 12),
+              ),
+            ],
+          ),
+          actions: [
+            FilledButton(onPressed: () => Navigator.pop(ctx), child: const Text('Close')),
+          ],
+        ),
+      );
+    } catch (e) {
+      ShowSnackBar.error(e.toString());
+    }
+  }
+
+  Future<void> _openRescheduleInfo() async {
+    final bookingId = widget.booking['id']?.toString() ?? '';
+    final schedule = widget.booking['schedule'] as Map<dynamic, dynamic>? ?? const {};
+    final route = schedule['route'] as Map<dynamic, dynamic>? ?? const {};
+    final originId = route['originCityId']?.toString() ?? route['originCity']?['id']?.toString() ?? '';
+    final destId = route['destinationCityId']?.toString() ?? route['destinationCity']?['id']?.toString() ?? '';
+    if (bookingId.isEmpty) return;
+    try {
+      final res = await sl<DioClient>().get(
+        ApiEndpoints.busesSearch,
+        query: {
+          if (originId.isNotEmpty) 'originCityId': originId,
+          if (destId.isNotEmpty) 'destinationCityId': destId,
+        },
+      );
+      final options = (res['data'] as List<dynamic>? ?? const [])
+          .whereType<Map<String, dynamic>>()
+          .where((s) => s['id']?.toString() != schedule['id']?.toString())
+          .take(5)
+          .toList();
+      if (!mounted) return;
+      if (options.isEmpty) {
+        ShowSnackBar.info('No alternate schedules available for reschedule on this route.');
+        return;
+      }
+      await showModalBottomSheet<void>(
+        context: context,
+        showDragHandle: true,
+        builder: (ctx) => ListView(
+          shrinkWrap: true,
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
+          children: [
+            const Text(
+              'Reschedule to Alternate Departure',
+              style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16),
+            ),
+            const SizedBox(height: 10),
+            for (final opt in options)
+              ListTile(
+                title: Text('${opt['bus']?['name'] ?? 'Coach'} • ₹${opt['startingFare'] ?? opt['baseFare']}'),
+                subtitle: Text(
+                  DateTime.tryParse(opt['departureTime']?.toString() ?? '')?.toLocal().formattedDayDate ??
+                      '',
+                ),
+                trailing: FilledButton(
+                  onPressed: () async {
+                    Navigator.pop(ctx);
+                    try {
+                      final seatRes = await sl<DioClient>()
+                          .get(ApiEndpoints.scheduleSeats(opt['id'].toString()));
+                      final freeSeats = (seatRes['data']?['seats'] as List<dynamic>? ?? const [])
+                          .whereType<Map<String, dynamic>>()
+                          .where((s) => s['availability'] == 'AVAILABLE')
+                          .toList();
+                      final needed = (widget.booking['seats'] as List<dynamic>? ?? const []).length;
+                      if (freeSeats.length < needed) {
+                        ShowSnackBar.error('Not enough free seats on that coach.');
+                        return;
+                      }
+                      await sl<DioClient>().post(
+                        ApiEndpoints.rescheduleBooking(bookingId),
+                        data: {
+                          'newScheduleId': opt['id'].toString(),
+                          'seatIds': freeSeats.take(needed).map((s) => s['id']).toList(),
+                        },
+                      );
+                      if (mounted) {
+                        ShowSnackBar.success('Ticket rescheduled cleanly!');
+                        context.pop();
+                      }
+                    } catch (err) {
+                      ShowSnackBar.error(err.toString());
+                    }
+                  },
+                  child: const Text('Switch'),
+                ),
+              ),
+          ],
+        ),
+      );
     } catch (e) {
       ShowSnackBar.error(e.toString());
     }
@@ -244,13 +394,83 @@ class _BookingDetailScreenState extends ConsumerState<BookingDetailScreen> {
               loading: _resumingPayment,
               onContinue: _continuePendingPayment,
             ),
+          if ((status == 'CONFIRMED' || status == 'PARTIALLY_CANCELLED') &&
+              hasActiveConfirmedSeats) ...[
+            TicketQrCard(
+              pnr: b['pnr']?.toString() ?? '',
+              qrToken: b['qrToken']?.toString(),
+            ),
+            const SizedBox(height: 14),
+          ],
+          if ((status == 'CONFIRMED' || status == 'PARTIALLY_CANCELLED') &&
+              (b['id']?.toString().isNotEmpty ?? false)) ...[
+            Card(
+              margin: const EdgeInsets.only(bottom: 14),
+              child: ListTile(
+                leading: CircleAvatar(
+                  backgroundColor: AppColors.accentRed.withValues(alpha: 0.12),
+                  child: const Icon(
+                    Icons.chat_bubble_outline_rounded,
+                    color: AppColors.accentRed,
+                    size: 20,
+                  ),
+                ),
+                title: const Text(
+                  'Chat with Bus Conductor',
+                  style: TextStyle(fontWeight: FontWeight.w700),
+                ),
+                subtitle: const Text('Ask about pickup stop, delay, or boarding help'),
+                trailing: const Icon(Icons.chevron_right_rounded),
+                onTap: () => AppNavigator.push(
+                  context,
+                  AppRoutes.tripChat,
+                  extra: {
+                    'bookingId': b['id']?.toString() ?? '',
+                    'pnr': b['pnr']?.toString() ?? '',
+                    'peerName': 'Bus Conductor',
+                  },
+                ),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.only(bottom: 14),
+              child: Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  OutlinedButton.icon(
+                    onPressed: _shareLiveJourneyLink,
+                    icon: const Icon(Icons.share_location_rounded, size: 17),
+                    label: const Text('Share Trip'),
+                  ),
+                  OutlinedButton.icon(
+                    onPressed: _openLuggageTags,
+                    icon: const Icon(Icons.luggage_outlined, size: 17),
+                    label: const Text('Luggage QR'),
+                  ),
+                  if (status == 'CONFIRMED')
+                    OutlinedButton.icon(
+                      onPressed: _openRescheduleInfo,
+                      icon: const Icon(Icons.schedule_send_outlined, size: 17),
+                      label: const Text('Reschedule'),
+                    ),
+                ],
+              ),
+            ),
+          ],
           if (_tracking != null)
             Card(
               margin: const EdgeInsets.only(bottom: 14),
               child: ListTile(
-                leading: const Icon(Icons.gps_fixed, color: AppColors.success),
+                leading: Icon(
+                  _tracking!['isStale'] == true ? Icons.gps_off_rounded : Icons.gps_fixed,
+                  color: _tracking!['isStale'] == true ? AppColors.warning : AppColors.success,
+                ),
                 title: Text('Live Bus Status: ${_tracking!['status']}'),
-                subtitle: Text('Next stop: ${_tracking!['nextStop']}'),
+                subtitle: Text(
+                  _tracking!['staleWarning']?.toString() ??
+                      'Next stop: ${_tracking!['nextStop']}',
+                ),
               ),
             ),
           BookingDetailActionRow(actions: actions),

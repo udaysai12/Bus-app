@@ -5,7 +5,12 @@ class SocketService {
   io.Socket? _socket;
   String? _lastAccessToken;
   String? _activeScheduleId;
+  String? _activeConductorScheduleId;
+  String? _activeChatBookingId;
   void Function(String event, Map<String, dynamic> data)? _seatHandler;
+  void Function(Map<String, dynamic> data)? _boardingHandler;
+  void Function(Map<String, dynamic> data)? _chatHandler;
+  void Function(String event, Map<String, dynamic> data)? _tripTelemetryHandler;
   void Function(bool connected)? _connectionHandler;
 
   final Map<String, ({String scheduleId, String action})> _pendingSeatPreviews = {};
@@ -51,7 +56,16 @@ class SocketService {
       if (_activeScheduleId != null && _activeScheduleId!.isNotEmpty) {
         _socket?.emit('schedule:join', _activeScheduleId);
       }
+      if (_activeConductorScheduleId != null && _activeConductorScheduleId!.isNotEmpty) {
+        _socket?.emit('conductor:join', _activeConductorScheduleId);
+      }
+      if (_activeChatBookingId != null && _activeChatBookingId!.isNotEmpty) {
+        _socket?.emit('chat:join', _activeChatBookingId);
+      }
       _bindSeatListeners();
+      _bindBoardingListener();
+      _bindChatListener();
+      _bindTelemetryListeners();
       _flushPendingSeatPreviews();
     });
 
@@ -60,7 +74,16 @@ class SocketService {
       if (_activeScheduleId != null && _activeScheduleId!.isNotEmpty) {
         _socket?.emit('schedule:join', _activeScheduleId);
       }
+      if (_activeConductorScheduleId != null && _activeConductorScheduleId!.isNotEmpty) {
+        _socket?.emit('conductor:join', _activeConductorScheduleId);
+      }
+      if (_activeChatBookingId != null && _activeChatBookingId!.isNotEmpty) {
+        _socket?.emit('chat:join', _activeChatBookingId);
+      }
       _bindSeatListeners();
+      _bindBoardingListener();
+      _bindChatListener();
+      _bindTelemetryListeners();
       _flushPendingSeatPreviews();
     });
 
@@ -68,6 +91,9 @@ class SocketService {
     _socket?.onConnectError((_) => _connectionHandler?.call(false));
 
     _bindSeatListeners();
+    _bindBoardingListener();
+    _bindChatListener();
+    _bindTelemetryListeners();
     _socket?.connect();
   }
 
@@ -140,6 +166,90 @@ class SocketService {
     }
   }
 
+  void _bindBoardingListener() {
+    final handler = _boardingHandler;
+    if (handler == null || _socket == null) return;
+    _socket?.off('boarding:updated');
+    _socket?.on('boarding:updated', (payload) {
+      if (payload is Map<String, dynamic>) {
+        handler(payload);
+      } else if (payload is Map) {
+        handler(Map<String, dynamic>.from(payload));
+      }
+    });
+  }
+
+  void _bindChatListener() {
+    final handler = _chatHandler;
+    if (handler == null || _socket == null) return;
+    _socket?.off('chat:message');
+    _socket?.on('chat:message', (payload) {
+      if (payload is Map<String, dynamic>) {
+        handler(payload);
+      } else if (payload is Map) {
+        handler(Map<String, dynamic>.from(payload));
+      }
+    });
+  }
+
+  void joinConductorSchedule(String scheduleId) {
+    _activeConductorScheduleId = scheduleId;
+    if (isConnected) {
+      _socket?.emit('conductor:join', scheduleId);
+    }
+  }
+
+  void leaveConductorSchedule(String scheduleId) {
+    if (_activeConductorScheduleId == scheduleId) {
+      _activeConductorScheduleId = null;
+    }
+    _socket?.emit('conductor:leave', scheduleId);
+  }
+
+  void onBoardingUpdated(void Function(Map<String, dynamic> data) handler) {
+    _boardingHandler = handler;
+    _bindBoardingListener();
+  }
+
+  void joinTripChat(String bookingId) {
+    _activeChatBookingId = bookingId;
+    if (isConnected) {
+      _socket?.emit('chat:join', bookingId);
+    }
+  }
+
+  void leaveTripChat(String bookingId) {
+    if (_activeChatBookingId == bookingId) {
+      _activeChatBookingId = null;
+    }
+    _socket?.emit('chat:leave', bookingId);
+  }
+
+  void onChatMessage(void Function(Map<String, dynamic> data) handler) {
+    _chatHandler = handler;
+    _bindChatListener();
+  }
+
+  void _bindTelemetryListeners() {
+    final handler = _tripTelemetryHandler;
+    if (handler == null || _socket == null) return;
+    for (final event in ['trip:location', 'trip:status', 'trip:incident']) {
+      _socket?.off(event);
+      _socket?.on(event, (payload) {
+        if (payload is Map<String, dynamic>) {
+          handler(event, payload);
+        } else if (payload is Map) {
+          handler(event, Map<String, dynamic>.from(payload));
+        }
+      });
+    }
+  }
+
+  void onTripTelemetry(void Function(String event, Map<String, dynamic> data) handler) {
+    _tripTelemetryHandler = handler;
+    _bindTelemetryListeners();
+  }
+
   void onSeatUpdates(void Function(String event, Map<String, dynamic> data) handler) {
     _seatHandler = handler;
     _bindSeatListeners();
@@ -152,7 +262,11 @@ class SocketService {
 
   void disconnect() {
     _activeScheduleId = null;
+    _activeConductorScheduleId = null;
+    _activeChatBookingId = null;
     _seatHandler = null;
+    _boardingHandler = null;
+    _chatHandler = null;
     _pendingSeatPreviews.clear();
     _connectionHandler?.call(false);
     _socket?.dispose();

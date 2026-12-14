@@ -152,6 +152,7 @@ export async function searchBuses(query: Record<string, unknown>) {
           totalSeats: s.bus.totalSeats,
           womenFriendly: s.bus.womenFriendly,
           images: s.bus.images,
+          photoManifest: s.bus.photoManifest,
           rating: s.bus.rating,
           totalReviews: s.bus.totalReviews,
           operator: s.bus.operator,
@@ -295,13 +296,18 @@ export async function getLiveTracking(scheduleId: string) {
           stops: { include: { station: true }, orderBy: { stopOrder: 'asc' } },
         },
       },
+      gpsLocations: { orderBy: { recordedAt: 'desc' }, take: 1 },
+      incidents: { where: { status: { not: 'RESOLVED' } }, orderBy: { createdAt: 'desc' } },
     },
   });
   if (!schedule) throw new NotFoundError('Bus schedule not found');
 
-  const firstStop = schedule.route.stops[0]?.station;
-  const currentLat = firstStop?.latitude ?? schedule.route.originCity.latitude ?? 17.385;
-  const currentLng = firstStop?.longitude ?? schedule.route.originCity.longitude ?? 78.4867;
+  const latestGps = schedule.gpsLocations[0] ?? null;
+  const staleSeconds = latestGps
+    ? Math.floor((Date.now() - latestGps.recordedAt.getTime()) / 1000)
+    : null;
+  const telemetryAvailable = latestGps !== null;
+  const isStale = !latestGps || (staleSeconds ?? 999) > 180;
 
   return {
     scheduleId: schedule.id,
@@ -309,14 +315,68 @@ export async function getLiveTracking(scheduleId: string) {
     busNumber: schedule.bus.busNumber,
     operatorName: schedule.bus.operator.name,
     status: schedule.status,
-    currentLocation: {
-      latitude: currentLat,
-      longitude: currentLng,
-      speedKmph: schedule.status === 'IN_TRANSIT' ? 68 : 0,
-      lastUpdatedAt: new Date().toISOString(),
-    },
+    telemetryAvailable,
+    isStale,
+    staleSeconds,
+    staleWarning: !telemetryAvailable
+      ? 'Live GPS signal has not started yet for this trip'
+      : isStale
+        ? `GPS telemetry delayed (${staleSeconds}s since last ping)`
+        : null,
+    currentLocation: latestGps
+      ? {
+          latitude: latestGps.latitude,
+          longitude: latestGps.longitude,
+          speedKmph: latestGps.speedKmh ?? 0,
+          heading: latestGps.heading ?? 0,
+          stopName: latestGps.stopName ?? null,
+          lastUpdatedAt: latestGps.recordedAt.toISOString(),
+        }
+      : null,
     estimatedArrivalTime: schedule.arrivalTime,
-    nextStop: schedule.route.stops[1]?.station?.name ?? schedule.route.destinationCity.name,
+    nextStop:
+      latestGps?.stopName ??
+      schedule.route.stops[1]?.station?.name ??
+      schedule.route.destinationCity.name,
     stops: schedule.route.stops,
+    activeIncidents: schedule.incidents,
+  };
+}
+
+export async function searchRoundTripOptions(query: Record<string, unknown>) {
+  const outbound = await searchBuses(query);
+  const returnQuery: Record<string, unknown> = {
+    ...query,
+    originCityId: query.destinationCityId,
+    destinationCityId: query.originCityId,
+    origin: query.destination,
+    destination: query.origin,
+    date: query.returnDate ?? query.date,
+  };
+  const returnRes = await searchBuses(returnQuery);
+  const items = returnRes.items as Array<{
+    id: string;
+    startingFare: number;
+    bus: { operator: { id: string }; rating: number };
+  }>;
+
+  const preferredOperatorIds = new Set(
+    (outbound.items as Array<{ bus?: { operator?: { id?: string } } }>)
+      .map((o) => o.bus?.operator?.id)
+      .filter(Boolean) as string[]
+  );
+
+  const sortedByFare = [...items].sort((a, b) => a.startingFare - b.startingFare);
+  const sortedByRating = [...items].sort((a, b) => (b.bus?.rating ?? 0) - (a.bus?.rating ?? 0));
+  const sameOperator = items.filter((r) => preferredOperatorIds.has(r.bus?.operator?.id));
+
+  return {
+    outbound: outbound.items,
+    returnOptions: items,
+    smartSuggestions: {
+      sameOperator: sameOperator.slice(0, 3),
+      lowestFare: sortedByFare.slice(0, 3),
+      bestRated: sortedByRating.slice(0, 3),
+    },
   };
 }

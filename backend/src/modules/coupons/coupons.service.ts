@@ -29,7 +29,17 @@ export async function listActiveCoupons() {
   return coupons;
 }
 
-export async function validateCouponForUser(code: string, baseFare: number, userId: string) {
+export async function validateCouponForUser(
+  code: string,
+  baseFare: number,
+  userId: string,
+  context?: {
+    operatorId?: string;
+    routeId?: string;
+    channel?: 'ONLINE' | 'COUNTER' | 'CONDUCTOR';
+    seatTypes?: string[];
+  }
+) {
   const now = new Date();
   const coupon = await prisma.coupon.findUnique({
     where: { code: code.trim().toUpperCase() },
@@ -43,6 +53,33 @@ export async function validateCouponForUser(code: string, baseFare: number, user
   }
   if (coupon.usedCount >= coupon.usageLimit) {
     throw new BadRequestError('Coupon usage limit has been reached', 'COUPON_EXHAUSTED');
+  }
+  if (coupon.maxTotalBudget != null && coupon.spentBudget >= coupon.maxTotalBudget) {
+    throw new BadRequestError('Coupon campaign budget has been exhausted', 'COUPON_BUDGET_EXCEEDED');
+  }
+  if (coupon.operatorId && context?.operatorId && coupon.operatorId !== context.operatorId) {
+    throw new BadRequestError('Coupon is not valid for this bus operator', 'COUPON_OPERATOR_MISMATCH');
+  }
+  if (coupon.routeId && context?.routeId && coupon.routeId !== context.routeId) {
+    throw new BadRequestError('Coupon is not valid for this route', 'COUPON_ROUTE_MISMATCH');
+  }
+  if (coupon.channel && context?.channel && coupon.channel !== context.channel) {
+    throw new BadRequestError(`Coupon is valid only for ${coupon.channel} bookings`, 'COUPON_CHANNEL_MISMATCH');
+  }
+  if (
+    coupon.seatType &&
+    context?.seatTypes?.length &&
+    !context.seatTypes.includes(coupon.seatType)
+  ) {
+    throw new BadRequestError(`Coupon applies only to ${coupon.seatType} seats`, 'COUPON_SEAT_MISMATCH');
+  }
+  if (coupon.perUserLimit > 0) {
+    const userRedemptions = await prisma.couponRedemption.count({
+      where: { couponId: coupon.id, userId },
+    });
+    if (userRedemptions >= coupon.perUserLimit) {
+      throw new BadRequestError('You have reached the usage limit for this coupon', 'COUPON_USER_LIMIT');
+    }
   }
   if (baseFare < coupon.minBookingAmount) {
     throw new BadRequestError(

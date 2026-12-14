@@ -1,4 +1,4 @@
-enum SeatAvailability { available, occupied, lockedByOther, lockedByMe }
+enum SeatAvailability { available, occupied, lockedByOther, lockedByMe, blocked, nonSeat }
 
 class SeatLayout2D {
   const SeatLayout2D({required this.row, required this.column});
@@ -59,6 +59,9 @@ class SeatModel {
     required this.availability,
     required this.layout2d,
     required this.layout3d,
+    this.objectType = 'SEAT',
+    this.dynamicDelta = 0,
+    this.blockReason,
     this.lockedUntil,
     this.reservationGroupId,
   });
@@ -74,11 +77,15 @@ class SeatModel {
   final SeatAvailability availability;
   final SeatLayout2D layout2d;
   final SeatLayout3D layout3d;
+  final String objectType;
+  final int dynamicDelta;
+  final String? blockReason;
   final DateTime? lockedUntil;
   final String? reservationGroupId;
 
   bool get isSelectable =>
-      availability == SeatAvailability.available || availability == SeatAvailability.lockedByMe;
+      objectType == 'SEAT' &&
+      (availability == SeatAvailability.available || availability == SeatAvailability.lockedByMe);
 
   SeatModel copyWith({
     SeatAvailability? availability,
@@ -98,6 +105,9 @@ class SeatModel {
       availability: availability ?? this.availability,
       layout2d: layout2d,
       layout3d: layout3d,
+      objectType: objectType,
+      dynamicDelta: dynamicDelta,
+      blockReason: blockReason,
       lockedUntil: clearLockedUntil ? null : (lockedUntil ?? this.lockedUntil),
       reservationGroupId: clearLockedUntil
           ? null
@@ -106,13 +116,17 @@ class SeatModel {
   }
 
   factory SeatModel.fromJson(Map<String, dynamic> json) {
+    final objectType = json['objectType']?.toString() ?? 'SEAT';
     final availRaw = json['availability']?.toString() ?? 'AVAILABLE';
-    final availability = switch (availRaw) {
-      'OCCUPIED' => SeatAvailability.occupied,
-      'LOCKED_BY_OTHER' => SeatAvailability.lockedByOther,
-      'LOCKED_BY_ME' => SeatAvailability.lockedByMe,
-      _ => SeatAvailability.available,
-    };
+    final availability = objectType != 'SEAT' || availRaw == 'NON_SEAT'
+        ? SeatAvailability.nonSeat
+        : switch (availRaw) {
+            'OCCUPIED' => SeatAvailability.occupied,
+            'BLOCKED' => SeatAvailability.blocked,
+            'LOCKED_BY_OTHER' => SeatAvailability.lockedByOther,
+            'LOCKED_BY_ME' => SeatAvailability.lockedByMe,
+            _ => SeatAvailability.available,
+          };
 
     return SeatModel(
       id: json['id']?.toString() ?? '',
@@ -124,6 +138,9 @@ class SeatModel {
       isWindow: json['isWindow'] == true,
       price: (json['price'] as num?)?.toDouble() ?? 0,
       availability: availability,
+      objectType: objectType,
+      dynamicDelta: (json['dynamicDelta'] as num?)?.toInt() ?? 0,
+      blockReason: json['blockReason']?.toString(),
       lockedUntil: json['lockedUntil'] != null
           ? DateTime.tryParse(json['lockedUntil'].toString())?.toLocal()
           : null,

@@ -64,7 +64,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
         });
         if (!mounted) return;
         if (verified == true) {
-          AppNavigator.completeAuth(context);
+          AppNavigator.completeAuth(
+            context,
+            userRole: ref.read(authProvider).user?.role,
+          );
         }
       } catch (e) {
         ShowSnackBar.error(e.toString());
@@ -79,7 +82,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     if (!mounted) return;
     if (ok) {
       ShowSnackBar.success('Welcome back to LSD Travels');
-      AppNavigator.completeAuth(context);
+      AppNavigator.completeAuth(
+        context,
+        userRole: ref.read(authProvider).user?.role,
+      );
     } else {
       ShowSnackBar.error(ref.read(authProvider).errorMessage ?? 'Login failed');
     }

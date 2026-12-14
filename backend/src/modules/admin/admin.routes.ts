@@ -1,10 +1,16 @@
 import { Router, NextFunction, Request, Response } from 'express';
+import { IncidentStatus } from '@prisma/client';
 import { prisma } from '../../config/prisma';
 import { redisCache } from '../../config/redis';
-import { requireAdmin, requireAuth } from '../../middlewares/auth';
+import {
+  getScopedOperatorId,
+  requireAdmin,
+  requireAuth,
+} from '../../middlewares/auth';
 import { sendSuccess, NotFoundError } from '../../utils/apiResponse';
 import { storageService } from '../../config/r2';
 import * as adminService from './admin.service';
+import * as pricingService from '../pricing/pricing.service';
 
 const router = Router();
 router.use(requireAuth, requireAdmin);
@@ -27,28 +33,11 @@ router.get('/reports', async (_req: Request, res: Response, next: NextFunction) 
   }
 });
 
-router.get('/operators', async (_req: Request, res: Response, next: NextFunction) => {
+router.get('/buses', async (req: Request, res: Response, next: NextFunction) => {
   try {
-    const data = await prisma.busOperator.findMany({ orderBy: { name: 'asc' } });
-    sendSuccess(res, data, 'Operators retrieved');
-  } catch (err) {
-    next(err);
-  }
-});
-
-router.post('/operators', async (req: Request, res: Response, next: NextFunction) => {
-  try {
-    const data = await prisma.busOperator.create({ data: req.body });
-    sendSuccess(res, data, 'Operator created', 201);
-  } catch (err) {
-    next(err);
-  }
-});
-
-router.get('/buses', async (_req: Request, res: Response, next: NextFunction) => {
-  try {
+    const scopedOp = getScopedOperatorId(req.user);
     const data = await prisma.bus.findMany({
-      where: { deletedAt: null },
+      where: { deletedAt: null, ...(scopedOp ? { operatorId: scopedOp } : {}) },
       include: { operator: true, seatLayout: true, amenities: true },
       orderBy: { createdAt: 'desc' },
     });
@@ -119,12 +108,25 @@ router.get('/routes', async (_req: Request, res: Response, next: NextFunction) =
       include: {
         originCity: true,
         destinationCity: true,
+        stops: { include: { station: true }, orderBy: { stopOrder: 'asc' } },
         boardingPoints: true,
         droppingPoints: true,
       },
       orderBy: { createdAt: 'desc' },
     });
     sendSuccess(res, data, 'Routes retrieved');
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.get('/stations', async (_req: Request, res: Response, next: NextFunction) => {
+  try {
+    const data = await prisma.busStation.findMany({
+      include: { city: true },
+      orderBy: { name: 'asc' },
+    });
+    sendSuccess(res, data, 'Bus stations retrieved');
   } catch (err) {
     next(err);
   }
@@ -148,12 +150,38 @@ router.post('/routes', async (req: Request, res: Response, next: NextFunction) =
   }
 });
 
-router.get('/schedules', async (_req: Request, res: Response, next: NextFunction) => {
+router.get('/schedules', async (req: Request, res: Response, next: NextFunction) => {
   try {
+    const scopedOp = getScopedOperatorId(req.user);
     const data = await prisma.busSchedule.findMany({
+      where: scopedOp ? { bus: { operatorId: scopedOp } } : undefined,
       include: {
         bus: { include: { operator: true } },
         route: { include: { originCity: true, destinationCity: true } },
+        assignments: {
+          where: { isActive: true },
+          include: {
+            conductor: {
+              select: {
+                id: true,
+                phone: true,
+                email: true,
+                profile: { select: { fullName: true } },
+                staffProfile: { select: { staffCode: true } },
+              },
+            },
+            driver: {
+              select: {
+                id: true,
+                phone: true,
+                email: true,
+                profile: { select: { fullName: true } },
+                staffProfile: { select: { staffCode: true, licenseNumber: true } },
+              },
+            },
+          },
+        },
+        seatBlocks: { where: { status: 'ACTIVE' } },
       },
       orderBy: { departureTime: 'asc' },
     });
@@ -193,15 +221,225 @@ router.get('/seat-layouts', async (_req: Request, res: Response, next: NextFunct
 
 router.post('/seat-layouts', async (req: Request, res: Response, next: NextFunction) => {
   try {
-    const { seats, ...layoutData } = req.body;
-    const data = await prisma.seatLayout.create({
-      data: {
-        ...layoutData,
-        ...(Array.isArray(seats) ? { seats: { create: seats } } : {}),
-      },
-      include: { seats: true },
+    const data = await adminService.saveVisualSeatLayout(req.body);
+    sendSuccess(res, data, 'Seat layout saved', 201);
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.put('/seat-layouts/:layoutId', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const data = await adminService.saveVisualSeatLayout({
+      ...req.body,
+      id: String(req.params.layoutId),
     });
-    sendSuccess(res, data, 'Seat layout created', 201);
+    sendSuccess(res, data, 'Seat layout updated');
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.put('/routes/:routeId/stops', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const data = await adminService.updateRouteStops(String(req.params.routeId), req.body);
+    await Promise.all([redisCache.delByPrefix('locations:'), redisCache.delByPrefix('search:')]);
+    sendSuccess(res, data, 'Route stops updated');
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.post('/schedules/:scheduleId/seat-blocks', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const data = await adminService.blockScheduleSeats(
+      String(req.params.scheduleId),
+      req.body,
+      req.user!.sub
+    );
+    sendSuccess(res, data, 'Seats blocked by admin', 201);
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.delete('/seat-blocks/:blockId', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const data = await adminService.releaseSeatBlock(String(req.params.blockId));
+    sendSuccess(res, data, 'Seat block released');
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.post('/schedules/:scheduleId/replace-bus', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const data = await adminService.replaceScheduleBus(
+      String(req.params.scheduleId),
+      String(req.body.newBusId),
+      String(req.body.reason ?? 'Operational reassignment'),
+      req.user!.sub
+    );
+    sendSuccess(res, data, 'Schedule bus replaced cleanly');
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.patch('/buses/:busId/photos', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const data = await adminService.updateBusPhotoManifest(
+      String(req.params.busId),
+      Array.isArray(req.body.photos) ? req.body.photos : []
+    );
+    await Promise.all([redisCache.delByPrefix('bus:'), redisCache.delByPrefix('search:')]);
+    sendSuccess(res, data, 'Bus photo gallery updated');
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.get('/fare-rules', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const data = await pricingService.listFareRules(getScopedOperatorId(req.user));
+    sendSuccess(res, data, 'Fare rules retrieved');
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.post('/fare-rules', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const scopedOp = getScopedOperatorId(req.user);
+    const data = await pricingService.createFareRule({
+      ...req.body,
+      operatorId: scopedOp ?? req.body.operatorId,
+    });
+    sendSuccess(res, data, 'Fare rule created', 201);
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.delete('/fare-rules/:ruleId', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const data = await pricingService.deleteFareRule(String(req.params.ruleId));
+    sendSuccess(res, data, 'Fare rule deleted');
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.get('/festivals', async (_req: Request, res: Response, next: NextFunction) => {
+  try {
+    const data = await pricingService.listFestivals();
+    sendSuccess(res, data, 'Festival calendars retrieved');
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.post('/festivals', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const data = await pricingService.createFestival(req.body);
+    sendSuccess(res, data, 'Festival pricing rule created', 201);
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.delete('/festivals/:id', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const data = await pricingService.deleteFestival(String(req.params.id));
+    sendSuccess(res, data, 'Festival rule deleted');
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.post('/schedules/:scheduleId/assign-crew', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const data = await adminService.assignScheduleCrew(
+      String(req.params.scheduleId),
+      {
+        conductorId: req.body.conductorId,
+        driverId: req.body.driverId,
+      },
+      req.user!.sub
+    );
+    sendSuccess(res, data, 'Schedule crew assigned');
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.get('/drivers', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const data = await adminService.listStaffByRole('DRIVER', getScopedOperatorId(req.user));
+    sendSuccess(res, data, 'Drivers retrieved');
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.post('/drivers', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const data = await adminService.createStaffMember(
+      { ...req.body, role: 'DRIVER', operatorId: getScopedOperatorId(req.user) ?? req.body.operatorId },
+      req.user!.sub
+    );
+    sendSuccess(res, data, 'Driver login created', 201);
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.get('/counter-staff', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const data = await adminService.listStaffByRole('COUNTER_STAFF', getScopedOperatorId(req.user));
+    sendSuccess(res, data, 'Counter staff retrieved');
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.post('/counter-staff', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const data = await adminService.createStaffMember(
+      { ...req.body, role: 'COUNTER_STAFF', operatorId: getScopedOperatorId(req.user) ?? req.body.operatorId },
+      req.user!.sub
+    );
+    sendSuccess(res, data, 'Counter staff login created', 201);
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.get('/incidents', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const data = await adminService.listTripIncidents(getScopedOperatorId(req.user));
+    sendSuccess(res, data, 'Trip incidents retrieved');
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.patch('/incidents/:incidentId', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const data = await adminService.resolveTripIncident(
+      String(req.params.incidentId),
+      req.body.status as IncidentStatus
+    );
+    sendSuccess(res, data, 'Incident updated');
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.get('/fleet-telemetry', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const data = await adminService.listLiveFleetTelemetry(getScopedOperatorId(req.user));
+    sendSuccess(res, data, 'Fleet telemetry retrieved');
   } catch (err) {
     next(err);
   }
@@ -340,6 +578,53 @@ router.patch('/support/tickets/:ticketId', async (req: Request, res: Response, n
       req.body.status
     );
     sendSuccess(res, data, 'Ticket updated');
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.post(
+  '/schedules/:scheduleId/assign-conductor',
+  async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const data = await adminService.assignConductorToSchedule(
+        String(req.params.scheduleId),
+        req.body?.conductorId ? String(req.body.conductorId) : null,
+        req.user!.sub
+      );
+      sendSuccess(res, data, 'Schedule conductor assignment updated');
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+router.get('/conductors', async (_req: Request, res: Response, next: NextFunction) => {
+  try {
+    const data = await adminService.listConductors();
+    sendSuccess(res, data, 'Conductors retrieved');
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.post('/conductors', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const data = await adminService.createConductor(req.body, req.user!.sub);
+    sendSuccess(res, data, 'Conductor login created', 201);
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.patch('/conductors/:userId', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const data = await adminService.updateConductor(
+      String(req.params.userId),
+      req.body,
+      req.user!.sub
+    );
+    sendSuccess(res, data, 'Conductor account updated');
   } catch (err) {
     next(err);
   }

@@ -50,3 +50,24 @@ export async function deleteMe(req: Request, res: Response, next: NextFunction):
     next(err);
   }
 }
+
+export async function getLoyalty(req: Request, res: Response, next: NextFunction): Promise<void> {
+  try {
+    const data = await usersService.getMyLoyaltySummary(req.user!.sub);
+    sendSuccess(res, data, 'Loyalty & referral summary retrieved');
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function applyReferral(req: Request, res: Response, next: NextFunction): Promise<void> {
+  try {
+    const data = await usersService.applyReferralCode(
+      req.user!.sub,
+      String(req.body.referralCode ?? '')
+    );
+    sendSuccess(res, data, 'Referral code applied');
+  } catch (err) {
+    next(err);
+  }
+}

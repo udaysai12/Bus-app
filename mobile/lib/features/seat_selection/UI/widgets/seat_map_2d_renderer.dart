@@ -114,15 +114,31 @@ class _SeatTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isSleeper = seat.seatType == 'SLEEPER';
+    final isNonSeat = seat.availability == SeatAvailability.nonSeat;
+    final isBlocked = seat.availability == SeatAvailability.blocked;
     final isOccupied = seat.availability == SeatAvailability.occupied;
     final isLockedOther = seat.availability == SeatAvailability.lockedByOther;
     final isFemale = seat.genderRestriction == 'FEMALE_ONLY';
+
+    if (isNonSeat) {
+      return SizedBox(
+        width: isSleeper ? 58 : 48,
+        height: isSleeper ? 78 : 48,
+        child: Center(
+          child: Text(
+            seat.objectType.replaceAll('_', ' '),
+            textAlign: TextAlign.center,
+            style: const TextStyle(fontSize: 9, color: AppColors.secondaryText),
+          ),
+        ),
+      );
+    }
 
     Color fill = Colors.white;
     Color border = isFemale ? const Color(0xFFD81B60) : AppColors.silverGrey;
     Color textColor = AppColors.primaryText;
 
-    if (isOccupied) {
+    if (isOccupied || isBlocked) {
       fill = AppColors.lightSilver;
       border = AppColors.lightSilver;
       textColor = AppColors.secondaryText;
@@ -175,11 +191,13 @@ class _SeatTile extends StatelessWidget {
                   ),
                 ),
               Text(
-                isOccupied
-                    ? 'Sold'
-                    : isLockedOther
-                        ? 'Held'
-                        : '₹${seat.price.round()}',
+                isBlocked
+                    ? 'Hold'
+                    : isOccupied
+                        ? 'Sold'
+                        : isLockedOther
+                            ? 'Held'
+                            : '₹${seat.price.round()}',
                 style: TextStyle(
                   fontSize: 10,
                   fontWeight: FontWeight.w600,

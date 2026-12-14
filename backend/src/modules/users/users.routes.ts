@@ -12,5 +12,7 @@ router.patch('/me', validateRequest({ body: updateMeSchema }), controller.update
 router.post('/me/avatar', validateRequest({ body: uploadAvatarSchema }), controller.uploadAvatar);
 router.delete('/me/avatar', controller.removeAvatar);
 router.delete('/me', controller.deleteMe);
+router.get('/me/loyalty', controller.getLoyalty);
+router.post('/me/referral', controller.applyReferral);
 
 export default router;

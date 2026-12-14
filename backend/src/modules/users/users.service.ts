@@ -58,6 +58,22 @@ export async function updateMyProfile(userId: string, payload: Record<string, un
       ...(payload.email ? { email: String(payload.email).toLowerCase() } : {}),
       ...(payload.phone ? { phone: String(payload.phone) } : {}),
       ...(payload.fcmToken ? { fcmToken: String(payload.fcmToken) } : {}),
+      ...(payload.emergencyContactName !== undefined
+        ? {
+            emergencyContactName:
+              payload.emergencyContactName === null
+                ? null
+                : String(payload.emergencyContactName),
+          }
+        : {}),
+      ...(payload.emergencyContactPhone !== undefined
+        ? {
+            emergencyContactPhone:
+              payload.emergencyContactPhone === null
+                ? null
+                : String(payload.emergencyContactPhone),
+          }
+        : {}),
       ...(newPasswordHash ? { passwordHash: newPasswordHash } : {}),
       profile: {
         upsert: {
@@ -191,4 +207,80 @@ export async function deleteMyAccount(userId: string) {
     }),
   ]);
   return { deleted: true };
+}
+
+export async function getMyLoyaltySummary(userId: string) {
+  let user = await prisma.user.findUnique({
+    where: { id: userId },
+    select: {
+      id: true,
+      loyaltyPoints: true,
+      referralCode: true,
+      referredByUserId: true,
+    },
+  });
+  if (!user) throw new NotFoundError('User not found');
+
+  if (!user.referralCode) {
+    const code = `LSD${user.id.replace(/-/g, '').slice(0, 6).toUpperCase()}`;
+    user = await prisma.user.update({
+      where: { id: userId },
+      data: { referralCode: code },
+      select: {
+        id: true,
+        loyaltyPoints: true,
+        referralCode: true,
+        referredByUserId: true,
+      },
+    });
+  }
+
+  const transactions = await prisma.loyaltyTransaction.findMany({
+    where: { userId },
+    orderBy: { createdAt: 'desc' },
+    take: 30,
+  });
+
+  return {
+    loyaltyPoints: user.loyaltyPoints,
+    referralCode: user.referralCode,
+    canApplyReferral: !user.referredByUserId,
+    transactions,
+  };
+}
+
+export async function applyReferralCode(userId: string, referralCode: string) {
+  const cleanCode = referralCode.trim().toUpperCase();
+  const [me, referrer] = await Promise.all([
+    prisma.user.findUnique({ where: { id: userId } }),
+    prisma.user.findUnique({ where: { referralCode: cleanCode } }),
+  ]);
+  if (!me) throw new NotFoundError('User not found');
+  if (me.referredByUserId) throw new BadRequestError('Referral code already applied');
+  if (!referrer || referrer.id === userId) {
+    throw new BadRequestError('Invalid referral code');
+  }
+
+  await prisma.$transaction([
+    prisma.user.update({
+      where: { id: userId },
+      data: { referredByUserId: referrer.id, loyaltyPoints: { increment: 100 } },
+    }),
+    prisma.loyaltyTransaction.create({
+      data: { userId, points: 100, reason: `Welcome referral bonus (${cleanCode})` },
+    }),
+    prisma.user.update({
+      where: { id: referrer.id },
+      data: { loyaltyPoints: { increment: 150 } },
+    }),
+    prisma.loyaltyTransaction.create({
+      data: {
+        userId: referrer.id,
+        points: 150,
+        reason: `Referral reward for inviting ${me.id.slice(0, 6)}`,
+      },
+    }),
+  ]);
+
+  return getMyLoyaltySummary(userId);
 }

@@ -58,6 +58,8 @@ export default function FleetPage() {
   const [layouts, setLayouts] = useState<Array<Record<string, unknown>>>([]);
   const [operators, setOperators] = useState<Array<Record<string, unknown>>>([]);
   const [routes, setRoutes] = useState<Array<Record<string, unknown>>>([]);
+  const [conductors, setConductors] = useState<Array<Record<string, unknown>>>([]);
+  const [assigningScheduleId, setAssigningScheduleId] = useState<string | null>(null);
 
   const [editingBusId, setEditingBusId] = useState<string | null>(null);
   const [coachForm, setCoachForm] = useState<CoachFormValues>(() =>
@@ -80,23 +82,26 @@ export default function FleetPage() {
     setLoading(true);
     setLoadError('');
     try {
-      const [b, s, l, o, r] = await Promise.all([
+      const [b, s, l, o, r, cond] = await Promise.all([
         apiClient.get('/admin/buses'),
         apiClient.get('/admin/schedules'),
         apiClient.get('/admin/seat-layouts'),
         apiClient.get('/admin/operators'),
         apiClient.get('/admin/routes'),
+        apiClient.get('/admin/conductors'),
       ]);
       const busList = b.data.data as Array<Record<string, unknown>>;
       const layoutList = l.data.data as Array<Record<string, unknown>>;
       const opList = o.data.data as Array<Record<string, unknown>>;
       const routeList = r.data.data as Array<Record<string, unknown>>;
+      const condList = (cond.data.data as Array<Record<string, unknown>>) ?? [];
 
       setBuses(busList);
       setSchedules(s.data.data);
       setLayouts(layoutList);
       setOperators(opList);
       setRoutes(routeList);
+      setConductors(condList.filter((c) => c.isActive !== false));
 
       const firstLayout = layoutList[0];
       const defaultSeats =
@@ -305,6 +310,25 @@ export default function FleetPage() {
     }
   };
 
+  const assignConductor = async (scheduleId: string, conductorId: string) => {
+    setNotice(null);
+    setAssigningScheduleId(scheduleId);
+    try {
+      await apiClient.post(`/admin/schedules/${scheduleId}/assign-conductor`, {
+        conductorId: conductorId || null,
+      });
+      setNotice({
+        tone: 'success',
+        text: conductorId ? 'Conductor assigned to schedule.' : 'Conductor unassigned from schedule.',
+      });
+      await loadAll();
+    } catch {
+      setNotice({ tone: 'error', text: 'Failed to assign conductor to schedule.' });
+    } finally {
+      setAssigningScheduleId(null);
+    }
+  };
+
   if (loading && buses.length === 0 && schedules.length === 0) {
     return <BusLoadingState message="Loading coaches, layouts & schedules..." />;
   }
@@ -433,7 +457,12 @@ export default function FleetPage() {
               }}
               onSubmit={createSchedule}
             />
-            <SchedulesTable schedules={schedules} />
+            <SchedulesTable
+              schedules={schedules}
+              conductors={conductors}
+              assigningScheduleId={assigningScheduleId}
+              onAssignConductor={assignConductor}
+            />
           </>
         )}
       </div>

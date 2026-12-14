@@ -37,19 +37,80 @@ model BusStation {
 }
 
 model BusOperator {
-  id           String   @id @default(uuid())
-  name         String   @unique
-  description  String?
-  logoUrl      String?  @map("logo_url")
-  rating       Float    @default(4.5)
-  contactPhone String?  @map("contact_phone")
-  isActive     Boolean  @default(true) @map("is_active")
-  createdAt    DateTime @default(now()) @map("created_at")
-  updatedAt    DateTime @updatedAt @map("updated_at")
+  id               String            @id @default(uuid())
+  name             String            @unique
+  description      String?
+  logoUrl          String?           @map("logo_url")
+  rating           Float             @default(4.5)
+  contactPhone     String?           @map("contact_phone")
+  commissionRate   Float             @default(10.0) @map("commission_rate")
+  kycStatus        OperatorKycStatus @default(APPROVED) @map("kyc_status")
+  subscriptionPlan String            @default("PRO") @map("subscription_plan")
+  gstNumber        String?           @map("gst_number")
+  panNumber        String?           @map("pan_number")
+  isActive         Boolean           @default(true) @map("is_active")
+  createdAt        DateTime          @default(now()) @map("created_at")
+  updatedAt        DateTime          @updatedAt @map("updated_at")
 
-  buses Bus[]
+  buses         Bus[]
+  staffProfiles StaffProfile[]
+  branches      Branch[]
+  counters      Counter[]
+  documents     OperatorDocument[]
+  ledgerEntries LedgerEntry[]
+  settlements   OperatorSettlement[]
+  fareRules     FareRule[]
+  coupons       Coupon[]
 
   @@map("bus_operators")
+}
+
+model Branch {
+  id         String   @id @default(uuid())
+  operatorId String   @map("operator_id")
+  name       String
+  city       String
+  address    String
+  isActive   Boolean  @default(true) @map("is_active")
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  operator BusOperator @relation(fields: [operatorId], references: [id], onDelete: Cascade)
+  counters Counter[]
+
+  @@index([operatorId])
+  @@map("branches")
+}
+
+model Counter {
+  id         String   @id @default(uuid())
+  operatorId String   @map("operator_id")
+  branchId   String?  @map("branch_id")
+  name       String
+  code       String   @unique
+  isActive   Boolean  @default(true) @map("is_active")
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  operator BusOperator @relation(fields: [operatorId], references: [id], onDelete: Cascade)
+  branch   Branch?     @relation(fields: [branchId], references: [id], onDelete: SetNull)
+
+  @@index([operatorId])
+  @@map("counters")
+}
+
+model OperatorDocument {
+  id         String            @id @default(uuid())
+  operatorId String            @map("operator_id")
+  docType    String            @map("doc_type")
+  docUrl     String            @map("doc_url")
+  status     OperatorKycStatus @default(PENDING)
+  notes      String?
+  reviewedAt DateTime?         @map("reviewed_at")
+  createdAt  DateTime          @default(now()) @map("created_at")
+
+  operator BusOperator @relation(fields: [operatorId], references: [id], onDelete: Cascade)
+
+  @@index([operatorId, status])
+  @@map("operator_documents")
 }
 
 model Bus {
@@ -66,6 +127,7 @@ model Bus {
   totalSeats         Int         @map("total_seats")
   womenFriendly      Boolean     @default(true) @map("women_friendly")
   images             Json        @default("[]")
+  photoManifest      Json        @default("[]") @map("photo_manifest")
   rating             Float       @default(4.5)
   totalReviews       Int         @default(0) @map("total_reviews")
   cancellationPolicy String?     @map("cancellation_policy")
@@ -175,24 +237,56 @@ model DroppingPoint {
 }
 
 model BusSchedule {
-  id            String         @id @default(uuid())
-  busId         String         @map("bus_id")
-  routeId       String         @map("route_id")
-  departureTime DateTime       @map("departure_time")
-  arrivalTime   DateTime       @map("arrival_time")
-  baseFare      Float          @map("base_fare")
-  status        ScheduleStatus @default(SCHEDULED)
-  isActive      Boolean        @default(true) @map("is_active")
-  createdAt     DateTime       @default(now()) @map("created_at")
-  updatedAt     DateTime       @updatedAt @map("updated_at")
+  id                   String         @id @default(uuid())
+  busId                String         @map("bus_id")
+  routeId              String         @map("route_id")
+  departureTime        DateTime       @map("departure_time")
+  arrivalTime          DateTime       @map("arrival_time")
+  baseFare             Float          @map("base_fare")
+  bookingCutoffMinutes Int            @default(15) @map("booking_cutoff_minutes")
+  replacedFromBusId    String?        @map("replaced_from_bus_id")
+  status               ScheduleStatus @default(SCHEDULED)
+  isActive             Boolean        @default(true) @map("is_active")
+  createdAt            DateTime       @default(now()) @map("created_at")
+  updatedAt            DateTime       @updatedAt @map("updated_at")
 
-  bus          Bus               @relation(fields: [busId], references: [id])
-  route        BusRoute          @relation(fields: [routeId], references: [id])
+  bus          Bus                 @relation(fields: [busId], references: [id])
+  route        BusRoute            @relation(fields: [routeId], references: [id])
   reservations SeatReservation[]
   bookings     Booking[]
   bookingSeats BookingSeat[]
+  assignments  TripAssignment[]
+  ticketScans  TicketScan[]
+  chatMessages TripChatMessage[]
+  seatBlocks   SeatBlock[]
+  gpsLocations GpsLocation[]
+  incidents    TripIncident[]
+  inspections  VehicleInspection[]
+  fareQuotes   FareQuote[]
+  syncEvents   DeviceSyncEvent[]
 
   @@index([routeId, departureTime])
   @@index([departureTime, status])
   @@map("bus_schedules")
+}
+
+model TripAssignment {
+  id               String   @id @default(uuid())
+  scheduleId       String   @map("schedule_id")
+  conductorId      String?  @map("conductor_id")
+  driverId         String?  @map("driver_id")
+  assignedByUserId String?  @map("assigned_by_user_id")
+  isActive         Boolean  @default(true) @map("is_active")
+  assignedAt       DateTime @default(now()) @map("assigned_at")
+  updatedAt        DateTime @updatedAt @map("updated_at")
+
+  schedule  BusSchedule @relation(fields: [scheduleId], references: [id], onDelete: Cascade)
+  conductor User?       @relation("ConductorAssignments", fields: [conductorId], references: [id], onDelete: Cascade)
+  driver    User?       @relation("DriverAssignments", fields: [driverId], references: [id], onDelete: SetNull)
+
+  @@unique([scheduleId, conductorId])
+  @@index([conductorId, isActive])
+  @@index([driverId, isActive])
+  @@index([scheduleId, isActive])
+  @@map("trip_assignments")
 }

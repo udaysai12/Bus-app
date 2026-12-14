@@ -91,7 +91,10 @@ class _OtpScreenState extends ConsumerState<OtpScreen> {
         if (!mounted) return;
         if (ok) {
           ShowSnackBar.success('OTP verified');
-          AppNavigator.completeAuth(context);
+          AppNavigator.completeAuth(
+            context,
+            userRole: ref.read(authProvider).user?.role,
+          );
         } else {
           ShowSnackBar.error(ref.read(authProvider).errorMessage ?? 'OTP login failed');
         }

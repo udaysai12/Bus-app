@@ -9,6 +9,10 @@ datasource db {
 
 enum UserRole {
   CUSTOMER
+  CONDUCTOR
+  DRIVER
+  COUNTER_STAFF
+  OPERATOR_ADMIN
   ADMIN
   SUPER_ADMIN
 }
@@ -112,4 +116,64 @@ enum TicketStatus {
   IN_PROGRESS
   RESOLVED
   CLOSED
+}
+
+enum BoardingStatus {
+  PENDING
+  BOARDED
+  NO_SHOW
+}
+
+enum ScanResult {
+  VALID
+  ALREADY_BOARDED
+  CANCELLED
+  WRONG_TRIP
+  INVALID
+}
+
+enum LedgerEntryType {
+  BOOKING_CREDIT
+  COMMISSION_DEBIT
+  REFUND_DEBIT
+  COUNTER_CASH_IN
+  OPERATOR_SETTLEMENT
+}
+
+enum SettlementStatus {
+  PENDING
+  APPROVED
+  PAID
+}
+
+enum BookingChannel {
+  ONLINE
+  COUNTER
+  CONDUCTOR
+}
+
+enum OperatorKycStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum IncidentType {
+  DELAY
+  BREAKDOWN
+  ACCIDENT
+  ROUTE_DEVIATION
+  PASSENGER_ISSUE
+  OTHER
+}
+
+enum IncidentStatus {
+  OPEN
+  IN_PROGRESS
+  RESOLVED
+}
+
+enum SeatBlockStatus {
+  ACTIVE
+  RELEASED
 }

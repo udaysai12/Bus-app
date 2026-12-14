@@ -33,12 +33,12 @@ function parseExpiryMs(spec: string, fallbackMs: number): number {
 }
 
 async function issueTokens(
-  user: Pick<User, 'id' | 'role'>,
+  user: Pick<User, 'id' | 'role' | 'operatorId'>,
   familyId?: string,
   meta?: { userAgent?: string; ipAddress?: string }
 ): Promise<AuthTokens> {
   const accessToken = jwt.sign(
-    { sub: user.id, role: user.role },
+    { sub: user.id, role: user.role, operatorId: user.operatorId ?? null },
     env.JWT_ACCESS_SECRET,
     { expiresIn: env.JWT_ACCESS_EXPIRES_IN as jwt.SignOptions['expiresIn'] }
   );
@@ -88,12 +88,14 @@ export async function registerUser(input: {
   }
 
   const passwordHash = await bcrypt.hash(input.password, 10);
+  const referralCode = `LSD${uuidv4().replace(/-/g, '').slice(0, 6).toUpperCase()}`;
   const user = await prisma.user.create({
     data: {
       email: input.email?.toLowerCase(),
       phone: input.phone,
       passwordHash,
       role: UserRole.CUSTOMER,
+      referralCode,
       isVerified: env.OTP_MODE === 'mock',
       profile: {
         create: { fullName: input.fullName },

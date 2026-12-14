@@ -7,6 +7,7 @@ import { ForbiddenError, UnauthorizedError } from '../utils/apiResponse';
 export interface AuthPayload {
   sub: string;
   role: UserRole;
+  operatorId?: string | null;
 }
 
 declare global {
@@ -52,14 +53,50 @@ export function optionalAuth(req: Request, _res: Response, next: NextFunction): 
   next();
 }
 
+export function requireRoles(...roles: UserRole[]) {
+  return (req: Request, _res: Response, next: NextFunction): void => {
+    if (!req.user) {
+      next(new UnauthorizedError('Authentication required'));
+      return;
+    }
+    if (!roles.includes(req.user.role)) {
+      next(new ForbiddenError(`Access restricted to: ${roles.join(', ')}`));
+      return;
+    }
+    next();
+  };
+}
+
+export function getScopedOperatorId(user?: AuthPayload): string | null {
+  if (!user) return null;
+  if (user.role === UserRole.SUPER_ADMIN || user.role === UserRole.ADMIN) {
+    return null;
+  }
+  return user.operatorId ?? null;
+}
+
 export function requireAdmin(req: Request, _res: Response, next: NextFunction): void {
   if (!req.user) {
     next(new UnauthorizedError('Authentication required'));
     return;
   }
-  if (req.user.role !== UserRole.ADMIN && req.user.role !== UserRole.SUPER_ADMIN) {
+  if (
+    req.user.role !== UserRole.ADMIN &&
+    req.user.role !== UserRole.SUPER_ADMIN &&
+    req.user.role !== UserRole.OPERATOR_ADMIN
+  ) {
     next(new ForbiddenError('Administrator privileges required'));
     return;
   }
   next();
 }
+
+export const requireSuperAdmin = requireRoles(UserRole.SUPER_ADMIN, UserRole.ADMIN);
+export const requireCounterStaff = requireRoles(
+  UserRole.COUNTER_STAFF,
+  UserRole.OPERATOR_ADMIN,
+  UserRole.ADMIN,
+  UserRole.SUPER_ADMIN
+);
+export const requireConductor = requireRoles(UserRole.CONDUCTOR);
+export const requireDriver = requireRoles(UserRole.DRIVER);

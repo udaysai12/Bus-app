@@ -1,0 +1,534 @@
+'use client';
+
+import React, { useCallback, useEffect, useState } from 'react';
+import {
+  AlertTriangle,
+  Bus,
+  CheckCircle2,
+  Grid3X3,
+  Image as ImageIcon,
+  Lock,
+  Navigation,
+  RefreshCw,
+} from 'lucide-react';
+import { apiClient } from '@/lib/apiClient';
+import { BusLoadingState, ErrorStateCard } from '@/components/ui/AppStateViews';
+import { PageHeader } from '@/components/ui/PageHeader';
+import { CustomSelect } from '@/components/ui/CustomSelect';
+
+type DesignerTab = 'layout' | 'blocks' | 'photos' | 'telemetry';
+
+interface CellSlot {
+  row: number;
+  column: number;
+  seatNumber: string;
+  objectType: string;
+  seatType: 'SEATER' | 'SLEEPER';
+  priceMultiplier: number;
+}
+
+export default function DesignerControlPage() {
+  const [tab, setTab] = useState<DesignerTab>('layout');
+  const [schedules, setSchedules] = useState<Array<Record<string, unknown>>>([]);
+  const [buses, setBuses] = useState<Array<Record<string, unknown>>>([]);
+  const [telemetry, setTelemetry] = useState<Array<Record<string, unknown>>>([]);
+  const [incidents, setIncidents] = useState<Array<Record<string, unknown>>>([]);
+
+  // Layout Designer state
+  const [layoutName, setLayoutName] = useState('Custom Sleeper 2+1');
+  const [rows, setRows] = useState(6);
+  const [cols, setCols] = useState(4);
+  const [deck, setDeck] = useState<'LOWER' | 'UPPER'>('LOWER');
+  const [brush, setBrush] = useState<'SEAT' | 'DRIVER_CABIN' | 'STAIRCASE' | 'TOILET' | 'EMPTY'>('SEAT');
+  const [grid, setGrid] = useState<CellSlot[]>([]);
+
+  // Seat blocking & bus replacement
+  const [selectedScheduleId, setSelectedScheduleId] = useState('');
+  const [scheduleSeats, setScheduleSeats] = useState<Array<Record<string, unknown>>>([]);
+  const [blockReason, setBlockReason] = useState('Maintenance Hold');
+  const [replacementBusId, setReplacementBusId] = useState('');
+
+  // Bus photos
+  const [photoBusId, setPhotoBusId] = useState('');
+  const [photoCategory, setPhotoCategory] = useState<'FRONT' | 'SIDE' | 'REAR' | 'INTERIOR' | 'BERTH' | 'WASHROOM'>('EXTERIOR' as 'FRONT');
+  const [photoUrl, setPhotoUrl] = useState('');
+  const [photoIsActual, setPhotoIsActual] = useState(true);
+
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+
+  const initGrid = useCallback((r: number, c: number) => {
+    const cells: CellSlot[] = [];
+    for (let row = 0; row < r; row++) {
+      for (let col = 0; col < c; col++) {
+        cells.push({
+          row,
+          column: col,
+          seatNumber: `L${row * c + col + 1}`,
+          objectType: 'SEAT',
+          seatType: 'SLEEPER',
+          priceMultiplier: 1.0,
+        });
+      }
+    }
+    setGrid(cells);
+  }, []);
+
+  useEffect(() => {
+    initGrid(rows, cols);
+  }, [rows, cols, initGrid]);
+
+  const loadScheduleSeats = useCallback(async (schId: string) => {
+    if (!schId) return;
+    try {
+      const res = await apiClient.get(`/schedules/${schId}/seats`);
+      setScheduleSeats((res.data?.data?.seats as Array<Record<string, unknown>>) ?? []);
+    } catch {
+      setScheduleSeats([]);
+    }
+  }, []);
+
+  const loadAll = useCallback(async () => {
+    setLoading(true);
+    setError('');
+    try {
+      const [schRes, busRes, telRes, incRes] = await Promise.all([
+        apiClient.get('/admin/schedules'),
+        apiClient.get('/admin/buses'),
+        apiClient.get('/admin/fleet-telemetry'),
+        apiClient.get('/admin/incidents'),
+      ]);
+      const schList = (schRes.data?.data as Array<Record<string, unknown>>) ?? [];
+      const busList = (busRes.data?.data as Array<Record<string, unknown>>) ?? [];
+      setSchedules(schList);
+      setBuses(busList);
+      setTelemetry((telRes.data?.data as Array<Record<string, unknown>>) ?? []);
+      setIncidents((incRes.data?.data as Array<Record<string, unknown>>) ?? []);
+      const schId = selectedScheduleId || (schList[0]?.id ? String(schList[0].id) : '');
+      if (schId) {
+        setSelectedScheduleId(schId);
+        await loadScheduleSeats(schId);
+      }
+      if (!photoBusId && busList[0]?.id) {
+        setPhotoBusId(String(busList[0].id));
+        setReplacementBusId(String(busList[0].id));
+      }
+    } catch {
+      setError('Failed to load layout designer and fleet controls.');
+    } finally {
+      setLoading(false);
+    }
+  }, [selectedScheduleId, photoBusId, loadScheduleSeats]);
+
+  useEffect(() => {
+    loadAll();
+  }, [loadAll]);
+
+  const paintCell = (idx: number) => {
+    setGrid((prev) =>
+      prev.map((cell, i) =>
+        i === idx
+          ? {
+              ...cell,
+              objectType: brush,
+              seatNumber:
+                brush === 'SEAT'
+                  ? `${deck[0]}${idx + 1}`
+                  : `${brush.slice(0, 3)}-${idx + 1}`,
+            }
+          : cell
+      )
+    );
+  };
+
+  const saveLayout = async () => {
+    const activeCells = grid.filter((g) => g.objectType !== 'EMPTY');
+    await apiClient.post('/admin/seat-layouts', {
+      name: `${layoutName.trim()} (${Date.now().toString().slice(-4)})`,
+      totalDecks: 1,
+      rows,
+      columns: cols,
+      seats: activeCells.map((c) => ({
+        seatNumber: c.seatNumber,
+        deck,
+        row: c.row,
+        column: c.column,
+        seatType: c.seatType,
+        berthType: c.seatType === 'SEATER' ? 'LOWER_SEATER' : 'LOWER_SINGLE_SLEEPER',
+        objectType: c.objectType,
+        label: c.objectType === 'SEAT' ? null : c.objectType,
+        priceMultiplier: c.priceMultiplier,
+      })),
+    });
+    setNotice('Visual seat layout saved & ready for buses.');
+    await loadAll();
+  };
+
+  const blockSeat = async (seatId: string) => {
+    await apiClient.post(`/admin/schedules/${selectedScheduleId}/seat-blocks`, {
+      seatIds: [seatId],
+      reason: blockReason,
+    });
+    setNotice('Seat blocked live.');
+    await loadScheduleSeats(selectedScheduleId);
+  };
+
+  const replaceBus = async () => {
+    if (!selectedScheduleId || !replacementBusId) return;
+    const res = await apiClient.post(`/admin/schedules/${selectedScheduleId}/replace-bus`, {
+      newBusId: replacementBusId,
+      reason: 'Operational coach swap',
+    });
+    setNotice(`Replaced coach cleanly (${res.data?.data?.remappedCount ?? 0} seats mapped).`);
+    await loadAll();
+  };
+
+  const savePhoto = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!photoBusId || !photoUrl.trim()) return;
+    const bus = buses.find((b) => String(b.id) === photoBusId);
+    const existing = Array.isArray(bus?.photoManifest)
+      ? (bus.photoManifest as Array<Record<string, unknown>>)
+      : [];
+    await apiClient.patch(`/admin/buses/${photoBusId}/photos`, {
+      photos: [
+        ...existing,
+        {
+          category: photoCategory,
+          url: photoUrl.trim(),
+          isActual: photoIsActual,
+        },
+      ],
+    });
+    setPhotoUrl('');
+    setNotice('Verified bus gallery photo added.');
+    await loadAll();
+  };
+
+  return (
+    <div className="space-y-6">
+      <PageHeader
+        badge="Engineering & Control"
+        title="Layout Designer, Live Blocks & Fleet Telemetry"
+        subtitle="Build versioned 2D layouts, block/unblock trip seats, swap replacement buses, manage verified photos & resolve GPS incidents."
+        actions={
+          <button
+            type="button"
+            onClick={loadAll}
+            className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-[#E1E4E7] bg-white px-4 py-2.5 text-sm font-semibold"
+          >
+            <RefreshCw size={16} />
+            <span>Refresh</span>
+          </button>
+        }
+      />
+
+      {notice && (
+        <div className="flex items-center gap-2 rounded-2xl border border-[#23865B]/25 bg-[#23865B]/10 px-4 py-3 text-sm font-semibold text-[#23865B]">
+          <CheckCircle2 size={16} />
+          <span>{notice}</span>
+        </div>
+      )}
+
+      <div className="flex flex-wrap gap-2">
+        {(
+          [
+            { id: 'layout', label: '2D Layout Designer', icon: Grid3X3 },
+            { id: 'blocks', label: 'Seat Blocking & Bus Swap', icon: Lock },
+            { id: 'photos', label: 'Verified Bus Photos', icon: ImageIcon },
+            { id: 'telemetry', label: 'Live GPS & Incidents', icon: Navigation },
+          ] as const
+        ).map((item) => {
+          const Icon = item.icon;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => setTab(item.id)}
+              className={`inline-flex cursor-pointer items-center gap-2 rounded-xl px-4 py-2.5 text-xs font-bold ${
+                tab === item.id
+                  ? 'bg-[#C62835] text-white'
+                  : 'border border-[#E1E4E7] bg-white text-[#555A60]'
+              }`}
+            >
+              <Icon size={15} />
+              <span>{item.label}</span>
+            </button>
+          );
+        })}
+      </div>
+
+      {loading ? (
+        <BusLoadingState message="Loading layout tools and live fleet telemetry..." />
+      ) : error ? (
+        <ErrorStateCard message={error} onRetry={loadAll} />
+      ) : tab === 'layout' ? (
+        <div className="space-y-4 rounded-2xl border border-[#E1E4E7] bg-white p-5">
+          <div className="flex flex-wrap items-end gap-3">
+            <input
+              value={layoutName}
+              onChange={(e) => setLayoutName(e.target.value)}
+              placeholder="Layout Name"
+              className="rounded-xl border border-[#E1E4E7] px-3 py-2 text-sm font-semibold"
+            />
+            <select
+              value={deck}
+              onChange={(e) => setDeck(e.target.value as 'LOWER' | 'UPPER')}
+              className="rounded-xl border border-[#E1E4E7] px-3 py-2 text-sm"
+            >
+              <option value="LOWER">Lower Deck</option>
+              <option value="UPPER">Upper Deck</option>
+            </select>
+            <input
+              type="number"
+              min={2}
+              max={12}
+              value={rows}
+              onChange={(e) => setRows(Number(e.target.value) || 6)}
+              className="w-20 rounded-xl border border-[#E1E4E7] px-3 py-2 text-sm"
+            />
+            <input
+              type="number"
+              min={2}
+              max={6}
+              value={cols}
+              onChange={(e) => setCols(Number(e.target.value) || 4)}
+              className="w-20 rounded-xl border border-[#E1E4E7] px-3 py-2 text-sm"
+            />
+            <div className="flex flex-wrap gap-1.5">
+              {(['SEAT', 'DRIVER_CABIN', 'STAIRCASE', 'TOILET', 'EMPTY'] as const).map((b) => (
+                <button
+                  key={b}
+                  type="button"
+                  onClick={() => setBrush(b)}
+                  className={`cursor-pointer rounded-lg px-2.5 py-1.5 text-xs font-bold ${
+                    brush === b ? 'bg-[#24272B] text-white' : 'bg-[#F3F4F5] text-[#555A60]'
+                  }`}
+                >
+                  {b}
+                </button>
+              ))}
+            </div>
+            <button
+              type="button"
+              onClick={saveLayout}
+              className="cursor-pointer rounded-xl bg-[#C62835] px-4 py-2 text-xs font-bold text-white"
+            >
+              Save New Layout
+            </button>
+          </div>
+
+          <div
+            className="grid gap-2"
+            style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}
+          >
+            {grid.map((cell, idx) => (
+              <button
+                key={`${cell.row}-${cell.column}`}
+                type="button"
+                onClick={() => paintCell(idx)}
+                className={`cursor-pointer rounded-xl border p-3 text-center text-xs font-bold transition ${
+                  cell.objectType === 'SEAT'
+                    ? 'border-[#23865B]/40 bg-[#23865B]/10 text-[#24272B]'
+                    : cell.objectType === 'EMPTY'
+                      ? 'border-dashed border-[#D9DDE0] bg-white text-[#AEB3B8]'
+                      : 'border-[#E5A12B] bg-[#E5A12B]/15 text-[#9C6509]'
+                }`}
+              >
+                {cell.objectType === 'SEAT' ? cell.seatNumber : cell.objectType}
+              </button>
+            ))}
+          </div>
+        </div>
+      ) : tab === 'blocks' ? (
+        <div className="space-y-4 rounded-2xl border border-[#E1E4E7] bg-white p-5">
+          <div className="grid gap-4 md:grid-cols-2">
+            <CustomSelect
+              label="Schedule"
+              value={selectedScheduleId}
+              onChange={(id) => {
+                setSelectedScheduleId(id);
+                loadScheduleSeats(id);
+              }}
+              options={schedules.map((s) => ({
+                value: String(s.id),
+                label: `${String((s.bus as { name?: string })?.name ?? '')} (${new Date(String(s.departureTime)).toLocaleDateString()})`,
+              }))}
+            />
+            <div>
+              <label className="mb-1 block text-xs font-bold text-[#555A60]">Block Reason</label>
+              <input
+                value={blockReason}
+                onChange={(e) => setBlockReason(e.target.value)}
+                className="w-full rounded-xl border border-[#E1E4E7] px-3 py-2.5 text-sm"
+              />
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-end gap-3 rounded-xl bg-[#F8F9FA] p-3">
+            <div className="min-w-[240px] flex-1">
+              <CustomSelect
+                label="Emergency Bus Replacement"
+                value={replacementBusId}
+                onChange={setReplacementBusId}
+                options={buses.map((b) => ({
+                  value: String(b.id),
+                  label: `${String(b.name)} (${String(b.busNumber)})`,
+                }))}
+              />
+            </div>
+            <button
+              type="button"
+              onClick={replaceBus}
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-[#24272B] px-4 py-2.5 text-xs font-bold text-white"
+            >
+              <Bus size={15} />
+              <span>Swap Replacement Bus</span>
+            </button>
+          </div>
+
+          <div className="grid grid-cols-4 gap-2 sm:grid-cols-6">
+            {scheduleSeats.map((s) => (
+              <button
+                key={String(s.id)}
+                type="button"
+                disabled={String(s.availability) !== 'AVAILABLE'}
+                onClick={() => blockSeat(String(s.id))}
+                className={`rounded-xl border p-2.5 text-xs font-bold ${
+                  String(s.availability) === 'BLOCKED'
+                    ? 'border-[#E5A12B] bg-[#E5A12B]/15 text-[#9C6509]'
+                    : String(s.availability) !== 'AVAILABLE'
+                      ? 'border-[#E1E4E7] bg-[#F3F4F5] text-[#737980]'
+                      : 'cursor-pointer border-[#23865B]/35 bg-white hover:border-[#C62835]'
+                }`}
+              >
+                <div>{String(s.seatNumber)}</div>
+                <div className="text-[10px]">{String(s.availability)}</div>
+              </button>
+            ))}
+          </div>
+        </div>
+      ) : tab === 'photos' ? (
+        <form
+          onSubmit={savePhoto}
+          className="space-y-4 rounded-2xl border border-[#E1E4E7] bg-white p-5"
+        >
+          <CustomSelect
+            label="Select Bus Coach"
+            value={photoBusId}
+            onChange={setPhotoBusId}
+            options={buses.map((b) => ({
+              value: String(b.id),
+              label: `${String(b.name)} (${String(b.busNumber)})`,
+            }))}
+          />
+          <div className="grid gap-3 sm:grid-cols-3">
+            <select
+              value={photoCategory}
+              onChange={(e) => setPhotoCategory(e.target.value as 'FRONT')}
+              className="rounded-xl border border-[#E1E4E7] px-3 py-2.5 text-sm"
+            >
+              <option value="FRONT">Front Exterior</option>
+              <option value="SIDE">Side View</option>
+              <option value="REAR">Rear View</option>
+              <option value="INTERIOR">Interior Aisle</option>
+              <option value="BERTH">Sleeper Berth</option>
+              <option value="WASHROOM">Washroom</option>
+            </select>
+            <input
+              required
+              value={photoUrl}
+              onChange={(e) => setPhotoUrl(e.target.value)}
+              placeholder="Verified Image URL (https://...)"
+              className="rounded-xl border border-[#E1E4E7] px-3 py-2.5 text-sm sm:col-span-2"
+            />
+          </div>
+          <label className="flex items-center gap-2 text-xs font-semibold text-[#555A60]">
+            <input
+              type="checkbox"
+              checked={photoIsActual}
+              onChange={(e) => setPhotoIsActual(e.target.checked)}
+            />
+            <span>Mark as Actual Verified Coach Photo (vs. model representative image)</span>
+          </label>
+          <button
+            type="submit"
+            className="cursor-pointer rounded-xl bg-[#C62835] px-5 py-2.5 text-xs font-bold text-white"
+          >
+            Save Photo to Gallery
+          </button>
+        </form>
+      ) : (
+        <div className="grid gap-6 lg:grid-cols-2">
+          <div className="space-y-3 rounded-2xl border border-[#E1E4E7] bg-white p-5">
+            <h3 className="text-sm font-extrabold text-[#24272B]">Live Fleet GPS Status</h3>
+            {telemetry.map((t) => (
+              <div
+                key={String(t.scheduleId)}
+                className="flex items-center justify-between rounded-xl border border-[#E1E4E7] p-3 text-xs"
+              >
+                <div>
+                  <div className="font-bold text-[#24272B]">
+                    {String(t.busName)} • {String(t.route)}
+                  </div>
+                  <div className="text-[#737980]">
+                    Status: {String(t.status)} •{' '}
+                    {t.isStale ? `Stale / No signal (${String(t.staleSeconds ?? 'N/A')}s)` : 'Live signal OK'}
+                  </div>
+                </div>
+                <span
+                  className={`rounded-full px-2.5 py-1 text-[10px] font-extrabold ${
+                    t.isStale
+                      ? 'bg-[#E5A12B]/15 text-[#9C6509]'
+                      : 'bg-[#23865B]/15 text-[#23865B]'
+                  }`}
+                >
+                  {t.isStale ? 'STALE' : 'LIVE'}
+                </span>
+              </div>
+            ))}
+          </div>
+
+          <div className="space-y-3 rounded-2xl border border-[#E1E4E7] bg-white p-5">
+            <h3 className="flex items-center gap-2 text-sm font-extrabold text-[#24272B]">
+              <AlertTriangle size={16} className="text-[#C62835]" />
+              <span>Driver & Crew Incidents</span>
+            </h3>
+            {incidents.length === 0 ? (
+              <div className="text-xs text-[#737980]">No open incidents reported.</div>
+            ) : (
+              incidents.map((inc) => (
+                <div
+                  key={String(inc.id)}
+                  className="flex items-center justify-between rounded-xl border border-[#E1E4E7] p-3 text-xs"
+                >
+                  <div>
+                    <div className="font-bold text-[#24272B]">
+                      {String(inc.type)} ({String(inc.severity)})
+                    </div>
+                    <div className="text-[#737980]">{String(inc.description)}</div>
+                  </div>
+                  {String(inc.status) !== 'RESOLVED' && (
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        await apiClient.patch(`/admin/incidents/${inc.id}`, {
+                          status: 'RESOLVED',
+                        });
+                        await loadAll();
+                      }}
+                      className="cursor-pointer rounded-lg bg-[#23865B] px-3 py-1 font-bold text-white"
+                    >
+                      Resolve
+                    </button>
+                  )}
+                </div>
+              ))
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

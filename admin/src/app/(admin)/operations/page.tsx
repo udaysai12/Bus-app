@@ -9,6 +9,7 @@ import {
   RefreshCw,
   Tag,
   Ticket,
+  UserCheck,
   Users,
   type LucideIcon,
 } from 'lucide-react';
@@ -21,12 +22,16 @@ import {
 } from '@/components/operations/BookingsSection';
 import { OffersSection } from '@/components/operations/OffersSection';
 import { UsersSection } from '@/components/operations/UsersSection';
+import {
+  ConductorFormValues,
+  ConductorsSection,
+} from '@/components/operations/ConductorsSection';
 import { ReportsSection } from '@/components/operations/ReportsSection';
 
-type OperationsTab = 'bookings' | 'offers' | 'users' | 'reports';
+type OperationsTab = 'bookings' | 'offers' | 'users' | 'conductors' | 'reports';
 
 function parseTab(raw: string | null): OperationsTab {
-  if (raw === 'offers' || raw === 'users' || raw === 'reports') {
+  if (raw === 'offers' || raw === 'users' || raw === 'conductors' || raw === 'reports') {
     return raw;
   }
   return 'bookings';
@@ -43,6 +48,8 @@ function OperationsContent() {
   const [bookings, setBookings] = useState<Array<Record<string, unknown>>>([]);
   const [coupons, setCoupons] = useState<Array<Record<string, unknown>>>([]);
   const [users, setUsers] = useState<Array<Record<string, unknown>>>([]);
+  const [conductors, setConductors] = useState<Array<Record<string, unknown>>>([]);
+  const [operators, setOperators] = useState<Array<Record<string, unknown>>>([]);
   const [reports, setReports] = useState<Record<string, unknown> | null>(null);
 
   const [notifyTitle, setNotifyTitle] = useState('');
@@ -51,6 +58,22 @@ function OperationsContent() {
   const [couponTitle, setCouponTitle] = useState('');
   const [couponDiscount, setCouponDiscount] = useState('150');
   const [couponMinAmount, setCouponMinAmount] = useState('500');
+  const [conductorForm, setConductorForm] = useState<ConductorFormValues>({
+    fullName: '',
+    phone: '',
+    email: '',
+    password: '',
+    operatorId: '',
+    staffCode: '',
+  });
+  const [creatingConductor, setCreatingConductor] = useState(false);
+  const [updatingConductorId, setUpdatingConductorId] = useState<string | null>(null);
+  const [lastCreatedCredentials, setLastCreatedCredentials] = useState<{
+    fullName: string;
+    identifier: string;
+    password: string;
+    staffCode: string;
+  } | null>(null);
 
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
@@ -66,15 +89,24 @@ function OperationsContent() {
     setLoading(true);
     setLoadError('');
     try {
-      const [b, c, u, r] = await Promise.all([
+      const [b, c, u, cond, ops, r] = await Promise.all([
         apiClient.get('/admin/bookings', { params: pnr ? { pnr } : undefined }),
         apiClient.get('/admin/coupons'),
         apiClient.get('/admin/users'),
+        apiClient.get('/admin/conductors'),
+        apiClient.get('/admin/operators'),
         apiClient.get('/admin/reports'),
       ]);
+      const opList = (ops.data.data as Array<Record<string, unknown>>) ?? [];
       setBookings(b.data.data);
       setCoupons(c.data.data);
       setUsers(u.data.data);
+      setConductors(cond.data.data);
+      setOperators(opList);
+      setConductorForm((prev) => ({
+        ...prev,
+        operatorId: prev.operatorId || String(opList[0]?.id ?? ''),
+      }));
       setReports(r.data.data);
       if (typeof window !== 'undefined') {
         window.dispatchEvent(new Event('lsd-admin-counts-refresh'));
@@ -171,6 +203,80 @@ function OperationsContent() {
     }
   };
 
+  const createConductor = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setNotice(null);
+    setCreatingConductor(true);
+    try {
+      const password = conductorForm.password.trim();
+      const res = await apiClient.post('/admin/conductors', {
+        fullName: conductorForm.fullName.trim(),
+        phone: conductorForm.phone.trim() || undefined,
+        email: conductorForm.email.trim() || undefined,
+        password,
+        operatorId: conductorForm.operatorId || undefined,
+        staffCode: conductorForm.staffCode.trim() || undefined,
+      });
+      const created = res.data.data as Record<string, unknown>;
+      const staff = created.staffProfile as Record<string, unknown> | undefined;
+      setLastCreatedCredentials({
+        fullName: conductorForm.fullName.trim(),
+        identifier: conductorForm.phone.trim() || conductorForm.email.trim(),
+        password,
+        staffCode: String(staff?.staffCode ?? 'CONDUCTOR'),
+      });
+      setConductorForm((prev) => ({
+        fullName: '',
+        phone: '',
+        email: '',
+        password: '',
+        operatorId: prev.operatorId,
+        staffCode: '',
+      }));
+      setNotice({ tone: 'success', text: 'Conductor login created successfully.' });
+      await load(pnrQuery);
+    } catch {
+      setNotice({
+        tone: 'error',
+        text: 'Unable to create conductor account. Check phone/email uniqueness.',
+      });
+    } finally {
+      setCreatingConductor(false);
+    }
+  };
+
+  const toggleConductorActive = async (userId: string, nextActive: boolean) => {
+    setNotice(null);
+    setUpdatingConductorId(userId);
+    try {
+      await apiClient.patch(`/admin/conductors/${userId}`, { isActive: nextActive });
+      setNotice({
+        tone: 'success',
+        text: nextActive ? 'Conductor account enabled.' : 'Conductor account disabled.',
+      });
+      await load(pnrQuery);
+    } catch {
+      setNotice({ tone: 'error', text: 'Unable to update conductor status.' });
+    } finally {
+      setUpdatingConductorId(null);
+    }
+  };
+
+  const resetConductorPassword = async (userId: string, newPassword: string): Promise<boolean> => {
+    setNotice(null);
+    setUpdatingConductorId(userId);
+    try {
+      await apiClient.patch(`/admin/conductors/${userId}`, { password: newPassword });
+      setNotice({ tone: 'success', text: 'Conductor password updated.' });
+      return true;
+    } catch {
+      setNotice({ tone: 'error', text: 'Unable to reset conductor password.' });
+      return false;
+    } finally {
+      setUpdatingConductorId(null);
+    }
+  };
+
   if (loading && bookings.length === 0 && !reports) {
     return <BusLoadingState message="Loading bookings, offers, users & reports..." />;
   }
@@ -216,6 +322,13 @@ function OperationsContent() {
       subtitle: 'Inspect registered travelers and send live push announcements.',
       count: users.length,
       icon: Users,
+    },
+    conductors: {
+      badge: 'CREW ACCESS',
+      title: 'Conductors & Logins',
+      subtitle: 'Provision mobile credentials for bus conductors and manage trip access.',
+      count: conductors.length,
+      icon: UserCheck,
     },
     reports: {
       badge: 'ANALYTICS',
@@ -315,6 +428,21 @@ function OperationsContent() {
             onNotifyTitleChange={setNotifyTitle}
             onNotifyBodyChange={setNotifyBody}
             onSendBroadcast={broadcast}
+          />
+        )}
+
+        {activeTab === 'conductors' && (
+          <ConductorsSection
+            conductors={conductors}
+            operators={operators}
+            form={conductorForm}
+            creating={creatingConductor}
+            updatingId={updatingConductorId}
+            lastCreatedCredentials={lastCreatedCredentials}
+            onFormChange={setConductorForm}
+            onCreate={createConductor}
+            onToggleActive={toggleConductorActive}
+            onResetPassword={resetConductorPassword}
           />
         )}
 

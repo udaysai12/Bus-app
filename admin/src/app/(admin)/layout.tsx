@@ -6,11 +6,15 @@ import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import {
   BarChart3,
   Bus,
+  Grid3X3,
+  IndianRupee,
   LayoutDashboard,
   LogOut,
+  MonitorSmartphone,
   ShieldCheck,
   Tag,
   Ticket,
+  UserCheck,
   Users,
   type LucideIcon,
 } from 'lucide-react';
@@ -21,6 +25,7 @@ interface SidebarCounts {
   bookings: number | null;
   offers: number | null;
   users: number | null;
+  conductors: number | null;
   reports: number | null;
 }
 
@@ -44,6 +49,7 @@ function AdminShellInner({ children }: { children: React.ReactNode }) {
     bookings: null,
     offers: null,
     users: null,
+    conductors: null,
     reports: null,
   });
 
@@ -51,10 +57,11 @@ function AdminShellInner({ children }: { children: React.ReactNode }) {
 
   const loadSidebarCounts = useCallback(async () => {
     try {
-      const [b, c, u, r] = await Promise.all([
+      const [b, c, u, cond, r] = await Promise.all([
         apiClient.get('/admin/bookings'),
         apiClient.get('/admin/coupons'),
         apiClient.get('/admin/users'),
+        apiClient.get('/admin/conductors'),
         apiClient.get('/admin/reports'),
       ]);
       const opPerf =
@@ -63,6 +70,7 @@ function AdminShellInner({ children }: { children: React.ReactNode }) {
         bookings: Array.isArray(b.data?.data) ? b.data.data.length : 0,
         offers: Array.isArray(c.data?.data) ? c.data.data.length : 0,
         users: Array.isArray(u.data?.data) ? u.data.data.length : 0,
+        conductors: Array.isArray(cond.data?.data) ? cond.data.data.length : 0,
         reports: opPerf.length,
       });
     } catch {
@@ -117,6 +125,27 @@ function AdminShellInner({ children }: { children: React.ReactNode }) {
       icon: Bus,
       match: (p) => p === '/fleet',
     },
+    {
+      key: 'counter',
+      href: '/counter',
+      label: 'Counter POS',
+      icon: MonitorSmartphone,
+      match: (p) => p === '/counter',
+    },
+    {
+      key: 'designer',
+      href: '/designer',
+      label: 'Layout & Live Control',
+      icon: Grid3X3,
+      match: (p) => p === '/designer',
+    },
+    {
+      key: 'finance',
+      href: '/finance',
+      label: 'Tenancy & Finance',
+      icon: IndianRupee,
+      match: (p) => p === '/finance',
+    },
   ];
 
   const operationsNav: SidebarNavItem[] = [
@@ -143,6 +172,14 @@ function AdminShellInner({ children }: { children: React.ReactNode }) {
       icon: Users,
       count: counts.users,
       match: (p, t) => p === '/operations' && t === 'users',
+    },
+    {
+      key: 'conductors',
+      href: '/operations?tab=conductors',
+      label: 'Conductors',
+      icon: UserCheck,
+      count: counts.conductors,
+      match: (p, t) => p === '/operations' && t === 'conductors',
     },
     {
       key: 'reports',

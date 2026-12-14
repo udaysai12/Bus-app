@@ -41,3 +41,18 @@ export async function liveTracking(req: Request, res: Response, next: NextFuncti
     next(err);
   }
 }
+
+export async function roundTripOptions(
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  try {
+    const data = await searchService.searchRoundTripOptions(
+      req.query as Record<string, unknown>
+    );
+    sendSuccess(res, data, 'Round-trip & smart return options retrieved');
+  } catch (err) {
+    next(err);
+  }
+}

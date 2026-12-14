@@ -81,10 +81,18 @@ model Coupon {
   validUntil       DateTime     @map("valid_until")
   usageLimit       Int          @default(1000) @map("usage_limit")
   usedCount        Int          @default(0) @map("used_count")
-  firstBookingOnly Boolean      @default(false) @map("first_booking_only")
-  isActive         Boolean      @default(true) @map("is_active")
-  createdAt        DateTime     @default(now()) @map("created_at")
+  firstBookingOnly Boolean         @default(false) @map("first_booking_only")
+  operatorId       String?         @map("operator_id")
+  routeId          String?         @map("route_id")
+  channel          BookingChannel?
+  seatType         SeatType?       @map("seat_type")
+  maxTotalBudget   Float?          @map("max_total_budget")
+  spentBudget      Float           @default(0) @map("spent_budget")
+  perUserLimit     Int             @default(5) @map("per_user_limit")
+  isActive         Boolean         @default(true) @map("is_active")
+  createdAt        DateTime        @default(now()) @map("created_at")
 
+  operator    BusOperator?       @relation(fields: [operatorId], references: [id], onDelete: SetNull)
   redemptions CouponRedemption[]
 
   @@index([code, isActive])
@@ -194,4 +202,212 @@ model AuditLog {
 
   @@index([adminUserId])
   @@map("audit_logs")
+}
+
+model TicketScan {
+  id              String     @id @default(uuid())
+  bookingId       String?    @map("booking_id")
+  scheduleId      String     @map("schedule_id")
+  scannedByUserId String     @map("scanned_by_user_id")
+  result          ScanResult
+  scannedPayload  String?    @map("scanned_payload")
+  scannedAt       DateTime   @default(now()) @map("scanned_at")
+
+  booking   Booking?    @relation(fields: [bookingId], references: [id], onDelete: SetNull)
+  schedule  BusSchedule @relation(fields: [scheduleId], references: [id], onDelete: Cascade)
+  scannedBy User        @relation(fields: [scannedByUserId], references: [id], onDelete: Cascade)
+
+  @@index([scheduleId, scannedAt])
+  @@index([bookingId])
+  @@map("ticket_scans")
+}
+
+model TripChatMessage {
+  id           String    @id @default(uuid())
+  scheduleId   String    @map("schedule_id")
+  bookingId    String    @map("booking_id")
+  senderUserId String    @map("sender_user_id")
+  senderRole   UserRole  @map("sender_role")
+  message      String
+  readAt       DateTime? @map("read_at")
+  createdAt    DateTime  @default(now()) @map("created_at")
+
+  schedule BusSchedule @relation(fields: [scheduleId], references: [id], onDelete: Cascade)
+  booking  Booking     @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  sender   User        @relation(fields: [senderUserId], references: [id], onDelete: Cascade)
+
+  @@index([bookingId, createdAt])
+  @@index([scheduleId, bookingId])
+  @@map("trip_chat_messages")
+}
+
+model FareRule {
+  id                     String    @id @default(uuid())
+  operatorId             String?   @map("operator_id")
+  routeId                String?   @map("route_id")
+  name                   String
+  seatType               SeatType? @map("seat_type")
+  minOccupancyPct        Float?    @map("min_occupancy_pct")
+  maxOccupancyPct        Float?    @map("max_occupancy_pct")
+  daysBeforeDepartureMin Int?      @map("days_before_departure_min")
+  daysBeforeDepartureMax Int?      @map("days_before_departure_max")
+  multiplier             Float     @default(1.0)
+  flatDelta              Float     @default(0) @map("flat_delta")
+  minFareGuardrail       Float?    @map("min_fare_guardrail")
+  maxFareGuardrail       Float?    @map("max_fare_guardrail")
+  priority               Int       @default(10)
+  isActive               Boolean   @default(true) @map("is_active")
+  createdAt              DateTime  @default(now()) @map("created_at")
+
+  operator BusOperator? @relation(fields: [operatorId], references: [id], onDelete: SetNull)
+
+  @@index([operatorId, isActive])
+  @@index([routeId, isActive])
+  @@map("fare_rules")
+}
+
+model FestivalCalendar {
+  id         String   @id @default(uuid())
+  name       String
+  startDate  DateTime @map("start_date")
+  endDate    DateTime @map("end_date")
+  multiplier Float    @default(1.15)
+  isActive   Boolean  @default(true) @map("is_active")
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  @@index([startDate, endDate, isActive])
+  @@map("festival_calendars")
+}
+
+model FareQuote {
+  id             String   @id @default(uuid())
+  scheduleId     String   @map("schedule_id")
+  userId         String?  @map("user_id")
+  seatIds        Json     @map("seat_ids")
+  breakdown      Json     @default("{}")
+  totalBaseFare  Float    @map("total_base_fare")
+  dynamicDelta   Float    @default(0) @map("dynamic_delta")
+  taxAmount      Float    @map("tax_amount")
+  convenienceFee Float    @map("convenience_fee")
+  totalFare      Float    @map("total_fare")
+  expiresAt      DateTime @map("expires_at")
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  schedule BusSchedule @relation(fields: [scheduleId], references: [id], onDelete: Cascade)
+
+  @@index([scheduleId, createdAt])
+  @@map("fare_quotes")
+}
+
+model LedgerEntry {
+  id          String          @id @default(uuid())
+  operatorId  String          @map("operator_id")
+  bookingId   String?         @map("booking_id")
+  paymentId   String?         @map("payment_id")
+  refundId    String?         @map("refund_id")
+  counterId   String?         @map("counter_id")
+  staffUserId String?         @map("staff_user_id")
+  type        LedgerEntryType
+  amount      Float
+  direction   String
+  description String
+  reference   String?
+  metadata    Json            @default("{}")
+  createdAt   DateTime        @default(now()) @map("created_at")
+
+  operator BusOperator @relation(fields: [operatorId], references: [id], onDelete: Cascade)
+
+  @@index([operatorId, createdAt])
+  @@index([bookingId])
+  @@map("ledger_entries")
+}
+
+model OperatorSettlement {
+  id               String           @id @default(uuid())
+  operatorId       String           @map("operator_id")
+  periodStart      DateTime         @map("period_start")
+  periodEnd        DateTime         @map("period_end")
+  grossBookings    Float            @map("gross_bookings")
+  commissionAmount Float            @map("commission_amount")
+  refundsAmount    Float            @default(0) @map("refunds_amount")
+  netPayable       Float            @map("net_payable")
+  status           SettlementStatus @default(PENDING)
+  payoutRef        String?          @map("payout_ref")
+  paidAt           DateTime?        @map("paid_at")
+  createdAt        DateTime         @default(now()) @map("created_at")
+
+  operator BusOperator @relation(fields: [operatorId], references: [id], onDelete: Cascade)
+
+  @@index([operatorId, status])
+  @@map("operator_settlements")
+}
+
+model GpsLocation {
+  id           String   @id @default(uuid())
+  scheduleId   String   @map("schedule_id")
+  driverUserId String?  @map("driver_user_id")
+  latitude     Float
+  longitude    Float
+  speedKmh     Float?   @map("speed_kmh")
+  heading      Float?
+  stopName     String?  @map("stop_name")
+  recordedAt   DateTime @default(now()) @map("recorded_at")
+
+  schedule BusSchedule @relation(fields: [scheduleId], references: [id], onDelete: Cascade)
+  driver   User?       @relation(fields: [driverUserId], references: [id], onDelete: SetNull)
+
+  @@index([scheduleId, recordedAt])
+  @@map("gps_locations")
+}
+
+model VehicleInspection {
+  id           String   @id @default(uuid())
+  scheduleId   String   @map("schedule_id")
+  driverUserId String   @map("driver_user_id")
+  odometerKm   Int?     @map("odometer_km")
+  checklist    Json     @default("{}")
+  photoUrls    Json     @default("[]") @map("photo_urls")
+  notes        String?
+  passed       Boolean  @default(true)
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  schedule BusSchedule @relation(fields: [scheduleId], references: [id], onDelete: Cascade)
+  driver   User        @relation(fields: [driverUserId], references: [id], onDelete: Cascade)
+
+  @@index([scheduleId, createdAt])
+  @@map("vehicle_inspections")
+}
+
+model TripIncident {
+  id               String         @id @default(uuid())
+  scheduleId       String         @map("schedule_id")
+  reportedByUserId String         @map("reported_by_user_id")
+  type             IncidentType
+  severity         String         @default("MEDIUM")
+  description      String
+  delayMinutes     Int?           @map("delay_minutes")
+  status           IncidentStatus @default(OPEN)
+  resolvedAt       DateTime?      @map("resolved_at")
+  createdAt        DateTime       @default(now()) @map("created_at")
+
+  schedule   BusSchedule @relation(fields: [scheduleId], references: [id], onDelete: Cascade)
+  reportedBy User        @relation(fields: [reportedByUserId], references: [id], onDelete: Cascade)
+
+  @@index([scheduleId, status])
+  @@map("trip_incidents")
+}
+
+model DeviceSyncEvent {
+  id             String   @id @default(uuid())
+  idempotencyKey String   @unique @map("idempotency_key")
+  scheduleId     String   @map("schedule_id")
+  actorUserId    String   @map("actor_user_id")
+  eventType      String   @map("event_type")
+  payload        Json     @default("{}")
+  processedAt    DateTime @default(now()) @map("processed_at")
+
+  schedule BusSchedule @relation(fields: [scheduleId], references: [id], onDelete: Cascade)
+
+  @@index([scheduleId, processedAt])
+  @@map("device_sync_events")
 }

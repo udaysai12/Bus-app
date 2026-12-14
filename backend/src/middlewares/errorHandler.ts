@@ -81,6 +81,21 @@ export function errorHandler(
     return;
   }
 
+  if (isDatabaseConnectivityError(err)) {
+    const dbCode = getDatabaseErrorCode(err);
+    if (env.NODE_ENV !== 'test') {
+      console.warn(
+        `[DatabaseUnavailable] ${req.method} ${req.originalUrl}${dbCode ? ` (${dbCode})` : ''}`
+      );
+    }
+    res.status(503).json({
+      success: false,
+      code: 'DATABASE_UNAVAILABLE',
+      message: 'Database service is temporarily unavailable. Please try again shortly.',
+    });
+    return;
+  }
+
   if (err instanceof Prisma.PrismaClientKnownRequestError) {
     if (err.code === 'P2002') {
       res.status(409).json({
@@ -153,21 +168,6 @@ export function errorHandler(
       message: isValidation
         ? 'Invalid request data.'
         : 'Service is temporarily unavailable. Please try again shortly.',
-    });
-    return;
-  }
-
-  if (isDatabaseConnectivityError(err)) {
-    const dbCode = getDatabaseErrorCode(err);
-    if (env.NODE_ENV !== 'test') {
-      console.warn(
-        `[DatabaseUnavailable] ${req.method} ${req.originalUrl}${dbCode ? ` (${dbCode})` : ''}`
-      );
-    }
-    res.status(503).json({
-      success: false,
-      code: 'DATABASE_UNAVAILABLE',
-      message: 'Database service is temporarily unavailable. Please try again shortly.',
     });
     return;
   }

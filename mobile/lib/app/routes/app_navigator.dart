@@ -51,11 +51,27 @@ abstract final class AppNavigator {
     }
   }
 
+  static String homeRouteForRole(String? role) {
+    switch ((role ?? '').toUpperCase()) {
+      case 'CONDUCTOR':
+        return AppRoutes.conductorTrips;
+      case 'DRIVER':
+        return AppRoutes.driverTrips;
+      default:
+        return AppRoutes.home;
+    }
+  }
+
   /// Completes an authentication flow:
-  /// - If an in-app (non-auth) route sits underneath the auth flow, pops back to it with `true`.
-  /// - Otherwise goes directly to [AppRoutes.home] so stacked auth screens (e.g. Login -> OTP)
-  ///   never pop back onto Login/Onboarding.
-  static void completeAuth(BuildContext context) {
+  /// - Crew roles (CONDUCTOR / DRIVER) go straight to their dedicated workspace.
+  /// - Customers: if an in-app (non-auth) route sits underneath, pops back to it with `true`;
+  ///   otherwise goes directly to [AppRoutes.home].
+  static void completeAuth(BuildContext context, {String? userRole}) {
+    final normalized = (userRole ?? '').toUpperCase();
+    if (normalized == 'CONDUCTOR' || normalized == 'DRIVER') {
+      context.go(homeRouteForRole(normalized));
+      return;
+    }
     final router = GoRouter.maybeOf(context);
     if (router != null) {
       final matches = router.routerDelegate.currentConfiguration.matches;

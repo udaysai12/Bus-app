@@ -373,6 +373,11 @@ export function SchedulesTable({
                         <span className="rounded-md bg-[#24272B] px-2 py-0.5 font-mono text-[10.5px] font-bold text-white">
                           {String(bus?.busNumber ?? 'N/A')}
                         </span>
+                        {bus?.serviceNumber ? (
+                          <span className="rounded-md bg-[#C62835]/10 px-1.5 py-0.5 font-mono text-[10.5px] font-bold text-[#C62835]">
+                            Svc: {String(bus.serviceNumber)}
+                          </span>
+                        ) : null}
                         {operator?.name ? (
                           <span className="text-[11px] font-medium text-[#737980]">
                             {String(operator.name)}

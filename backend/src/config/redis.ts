@@ -76,20 +76,80 @@ export async function disconnectRedis(): Promise<void> {
   }
 }
 
+const l1MemoryCache = new Map<string, { raw: string; expiresAt: number }>();
+const L1_MAX_ENTRIES = 500;
+
+function l1Get<T>(key: string): T | null {
+  if (env.NODE_ENV === 'test') return null;
+  const entry = l1MemoryCache.get(key);
+  if (!entry) return null;
+  if (entry.expiresAt <= Date.now()) {
+    l1MemoryCache.delete(key);
+    return null;
+  }
+  return JSON.parse(entry.raw) as T;
+}
+
+function l1Set(key: string, value: unknown, ttlSeconds: number): void {
+  if (env.NODE_ENV === 'test' || ttlSeconds <= 0) return;
+  const effectiveTtl = key.startsWith('search:buses:')
+    ? Math.min(ttlSeconds, 20)
+    : ttlSeconds;
+  if (l1MemoryCache.size >= L1_MAX_ENTRIES) {
+    const firstKey = l1MemoryCache.keys().next().value;
+    if (firstKey !== undefined) l1MemoryCache.delete(firstKey);
+  }
+  l1MemoryCache.set(key, {
+    raw: JSON.stringify(value),
+    expiresAt: Date.now() + effectiveTtl * 1000,
+  });
+}
+
+function l1Del(...keys: string[]): void {
+  for (const key of keys) {
+    l1MemoryCache.delete(key);
+  }
+}
+
+function l1DelByPrefix(prefix: string): void {
+  for (const key of l1MemoryCache.keys()) {
+    if (key.startsWith(prefix)) {
+      l1MemoryCache.delete(key);
+    }
+  }
+}
+
 export const redisCache = {
   async getJson<T>(key: string): Promise<T | null> {
+    if (env.NODE_ENV === 'test') return null;
+    try {
+      const local = l1Get<T>(key);
+      if (local !== null) return local;
+    } catch {
+      l1MemoryCache.delete(key);
+    }
+
     if (!isRedisReady()) return null;
     try {
       const raw = await client!.get(key);
       if (!raw) return null;
-      return JSON.parse(raw) as T;
+      const parsed = JSON.parse(raw) as T;
+      l1Set(key, parsed, 20);
+      return parsed;
     } catch {
       return null;
     }
   },
 
   async setJson(key: string, value: unknown, ttlSeconds: number): Promise<void> {
-    if (!isRedisReady() || ttlSeconds <= 0) return;
+    if (env.NODE_ENV === 'test' || ttlSeconds <= 0) return;
+    try {
+      l1Set(key, value, ttlSeconds);
+    } catch {
+      // Ignore L1 serialization errors
+    }
+
+    if (!isRedisReady()) return;
     try {
       await client!.set(key, JSON.stringify(value), 'EX', Math.round(ttlSeconds));
     } catch {
@@ -98,6 +158,7 @@ export const redisCache = {
   },
 
   async del(...keys: string[]): Promise<void> {
+    l1Del(...keys);
     if (!isRedisReady() || keys.length === 0) return;
     try {
       await client!.del(...keys);
@@ -107,6 +168,7 @@ export const redisCache = {
   },
 
   async delByPrefix(prefix: string): Promise<void> {
+    l1DelByPrefix(prefix);
     if (!isRedisReady()) return;
     try {
       let cursor = '0';

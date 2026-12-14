@@ -70,6 +70,12 @@ export function CoachFormCard({
       active: values.womenFriendly,
       toggle: () => onChange((p) => ({ ...p, womenFriendly: !p.womenFriendly })),
     },
+    {
+      key: 'active',
+      label: 'Active',
+      active: values.isActive,
+      toggle: () => onChange((p) => ({ ...p, isActive: !p.isActive })),
+    },
   ];
 
   return (
@@ -117,7 +123,7 @@ export function CoachFormCard({
 
         <div>
           <label className="mb-1.5 block text-xs font-semibold text-[#555A60]">
-            Registration Number
+            Registration Number *
           </label>
           <input
             className={FLEET_FIELD_CLS}
@@ -130,8 +136,38 @@ export function CoachFormCard({
           />
         </div>
 
+        <div>
+          <label className="mb-1.5 block text-xs font-semibold text-[#555A60]">
+            Service Number
+          </label>
+          <input
+            className={FLEET_FIELD_CLS}
+            placeholder="e.g. LSD-101 / SVC-809"
+            value={values.serviceNumber}
+            onChange={(e) =>
+              onChange((p) => ({ ...p, serviceNumber: e.target.value }))
+            }
+          />
+        </div>
+
+        <div>
+          <label className="mb-1.5 block text-xs font-semibold text-[#555A60]">
+            Coach Make / Model
+          </label>
+          <input
+            className={FLEET_FIELD_CLS}
+            placeholder="e.g. Volvo B11R Multi-Axle"
+            value={values.busModel}
+            onChange={(e) =>
+              onChange((p) => ({ ...p, busModel: e.target.value }))
+            }
+          />
+        </div>
+
         <CustomSelect
           label="Operator"
+          searchable
+          searchPlaceholder="Search operator..."
           value={values.operatorId}
           onChange={(operatorId) => onChange((p) => ({ ...p, operatorId }))}
           placeholder="Select operator"
@@ -144,11 +180,19 @@ export function CoachFormCard({
 
         <CustomSelect
           label="Seat Layout"
+          searchable
+          searchPlaceholder="Search seat layout..."
           value={values.seatLayoutId}
           onChange={onLayoutChange}
           placeholder="Select seat layout"
           options={layouts.map((l) => {
-            const seats = Array.isArray(l.seats) ? l.seats.length : 0;
+            const countObj = l._count as { seats?: number } | undefined;
+            const seats =
+              typeof countObj?.seats === 'number'
+                ? countObj.seats
+                : Array.isArray(l.seats)
+                  ? l.seats.length
+                  : 0;
             return {
               value: String(l.id),
               label: String(l.name),
@@ -190,6 +234,51 @@ export function CoachFormCard({
 
         <div>
           <label className="mb-1.5 block text-xs font-semibold text-[#555A60]">
+            Rating (1.0 - 5.0)
+          </label>
+          <input
+            type="number"
+            step="0.1"
+            min={1}
+            max={5}
+            className={FLEET_FIELD_CLS}
+            value={values.rating}
+            onChange={(e) =>
+              onChange((p) => ({ ...p, rating: e.target.value }))
+            }
+          />
+        </div>
+
+        <div>
+          <label className="mb-1.5 block text-xs font-semibold text-[#555A60]">
+            GPS Tracker / Device ID
+          </label>
+          <input
+            className={FLEET_FIELD_CLS}
+            placeholder="e.g. GPS-TS09-8899"
+            value={values.gpsDeviceId}
+            onChange={(e) =>
+              onChange((p) => ({ ...p, gpsDeviceId: e.target.value }))
+            }
+          />
+        </div>
+
+        <div className="sm:col-span-2">
+          <label className="mb-1.5 block text-xs font-semibold text-[#555A60]">
+            Coach Description / Highlights
+          </label>
+          <input
+            className={FLEET_FIELD_CLS}
+            placeholder="e.g. Express overnight coach with charging ports, clean linen & zero-stop express corridor"
+            value={values.description}
+            onChange={(e) =>
+              onChange((p) => ({ ...p, description: e.target.value }))
+            }
+          />
+        </div>
+
+        <div className="sm:col-span-2 lg:col-span-4">
+          <label className="mb-1.5 block text-xs font-semibold text-[#555A60]">
             Coach Configuration
           </label>
           <div className="flex flex-wrap gap-1.5 pt-1">
@@ -212,35 +301,33 @@ export function CoachFormCard({
         </div>
       </div>
 
-      {!editingBusId && (
-        <div className="mt-4">
-          <label className="mb-2 block text-xs font-semibold text-[#555A60]">
-            Onboard Amenities
-          </label>
-          <div className="flex flex-wrap gap-2">
-            {AMENITY_PRESETS.map((item) => {
-              const active = values.selectedAmenities.includes(item.code);
-              return (
-                <button
-                  key={item.code}
-                  type="button"
-                  onClick={() => toggleAmenity(item.code)}
-                  className={`inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-semibold transition ${
-                    active
-                      ? 'border-[#C62835] bg-[#C62835]/10 text-[#C62835]'
-                      : 'border-[#E1E4E7] bg-[#F3F4F5] text-[#555A60] hover:border-[#AEB3B8]'
-                  }`}
-                >
-                  {active && <Check size={13} />}
-                  <span>{item.label}</span>
-                </button>
-              );
-            })}
-          </div>
+      <div className="mt-4">
+        <label className="mb-2 block text-xs font-semibold text-[#555A60]">
+          Onboard Amenities
+        </label>
+        <div className="flex flex-wrap gap-2">
+          {AMENITY_PRESETS.map((item) => {
+            const active = values.selectedAmenities.includes(item.code);
+            return (
+              <button
+                key={item.code}
+                type="button"
+                onClick={() => toggleAmenity(item.code)}
+                className={`inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-semibold transition ${
+                  active
+                    ? 'border-[#C62835] bg-[#C62835]/10 text-[#C62835]'
+                    : 'border-[#E1E4E7] bg-[#F3F4F5] text-[#555A60] hover:border-[#AEB3B8]'
+                }`}
+              >
+                {active && <Check size={13} />}
+                <span>{item.label}</span>
+              </button>
+            );
+          })}
         </div>
-      )}
+      </div>
 
-      <div className="mt-4 grid grid-cols-1 gap-3.5 md:grid-cols-2">
+      <div className="mt-4 grid grid-cols-1 gap-3.5 md:grid-cols-3">
         <div>
           <label className="mb-1.5 block text-xs font-semibold text-[#555A60]">
             Cancellation Policy
@@ -256,7 +343,7 @@ export function CoachFormCard({
         </div>
         <div>
           <label className="mb-1.5 block text-xs font-semibold text-[#555A60]">
-            Passenger Policy (Optional)
+            Passenger Policy
           </label>
           <input
             className={FLEET_FIELD_CLS}
@@ -264,6 +351,19 @@ export function CoachFormCard({
             value={values.passengerPolicy}
             onChange={(e) =>
               onChange((p) => ({ ...p, passengerPolicy: e.target.value }))
+            }
+          />
+        </div>
+        <div>
+          <label className="mb-1.5 block text-xs font-semibold text-[#555A60]">
+            Luggage Policy
+          </label>
+          <input
+            className={FLEET_FIELD_CLS}
+            placeholder="e.g. 1 cabin bag + 15kg check-in luggage free"
+            value={values.luggagePolicy}
+            onChange={(e) =>
+              onChange((p) => ({ ...p, luggagePolicy: e.target.value }))
             }
           />
         </div>

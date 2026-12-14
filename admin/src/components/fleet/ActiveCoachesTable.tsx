@@ -41,7 +41,7 @@ export function ActiveCoachesTable({
             <thead>
               <tr className="border-b border-[#E1E4E7] text-left text-xs font-semibold uppercase tracking-[0.4px] text-[#737980]">
                 <th className="px-3 py-3">Coach</th>
-                <th className="px-3 py-3">Reg No</th>
+                <th className="px-3 py-3">Reg &amp; Service No</th>
                 <th className="px-3 py-3">Category &amp; Specs</th>
                 <th className="px-3 py-3">Seats</th>
                 <th className="px-3 py-3">Rating</th>
@@ -52,6 +52,7 @@ export function ActiveCoachesTable({
               {buses.map((b) => {
                 const id = String(b.id);
                 const operator = b.operator as Record<string, unknown> | undefined;
+                const amenities = Array.isArray(b.amenities) ? b.amenities : [];
                 return (
                   <tr
                     key={id}
@@ -61,16 +62,22 @@ export function ActiveCoachesTable({
                       <div className="font-semibold text-[#24272B]">
                         {String(b.name)}
                       </div>
-                      {operator?.name ? (
-                        <div className="text-xs text-[#737980]">
-                          {String(operator.name)}
-                        </div>
-                      ) : null}
+                      <div className="text-xs text-[#737980]">
+                        {operator?.name ? String(operator.name) : ''}
+                        {b.busModel ? ` · ${String(b.busModel)}` : ''}
+                      </div>
                     </td>
                     <td className="px-3 py-3.5 align-middle">
-                      <span className="inline-flex rounded-full bg-[#F3F4F5] px-2.5 py-1 font-mono text-xs font-bold text-[#24272B]">
-                        {String(b.busNumber)}
-                      </span>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="inline-flex rounded-full bg-[#F3F4F5] px-2.5 py-1 font-mono text-xs font-bold text-[#24272B]">
+                          {String(b.busNumber)}
+                        </span>
+                        {b.serviceNumber ? (
+                          <span className="inline-flex rounded-full bg-[#C62835]/10 px-2.5 py-1 font-mono text-[11px] font-bold text-[#C62835]">
+                            Svc: {String(b.serviceNumber)}
+                          </span>
+                        ) : null}
+                      </div>
                     </td>
                     <td className="px-3 py-3.5 align-middle">
                       <div className="text-xs font-semibold text-[#24272B]">
@@ -80,6 +87,7 @@ export function ActiveCoachesTable({
                         {b.isAc ? 'AC' : 'Non-AC'} ·{' '}
                         {String(b.axleType ?? 'SINGLE_AXLE').replaceAll('_', ' ')}
                         {b.womenFriendly ? ' · Women Friendly' : ''}
+                        {amenities.length > 0 ? ` · ${amenities.length} amenities` : ''}
                       </div>
                     </td>
                     <td className="px-3 py-3.5 align-middle font-semibold tabular-nums text-[#24272B]">

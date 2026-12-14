@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/di/injection_container.dart';
 import '../../../core/network/socket_service.dart';
@@ -138,7 +139,7 @@ class ConductorNotifier extends Notifier<ConductorState> {
         markBoarded: markBoarded,
       );
       state = state.copyWith(isVerifying: false, lastVerifyResult: result);
-      await loadOverview(scheduleId, showSpinner: false);
+      unawaited(loadOverview(scheduleId, showSpinner: false));
       return true;
     } catch (e) {
       state = state.copyWith(isVerifying: false, verifyError: e.toString());

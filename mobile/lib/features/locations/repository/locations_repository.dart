@@ -1,3 +1,4 @@
+import 'dart:async';
 import '../../../core/network/api_endpoints.dart';
 import '../../../core/network/dio_client.dart';
 import '../../../core/storage/local_storage.dart';
@@ -48,10 +49,8 @@ class LocationsRepository {
 
   Future<void> saveRecentSearch(Map<String, dynamic> entry) async {
     await _local.saveRecentSearch(entry);
-    try {
-      await _dio.post(ApiEndpoints.locationsRecent, data: entry);
-    } catch (_) {
-      // Non-blocking if guest
-    }
+    unawaited(
+      _dio.post(ApiEndpoints.locationsRecent, data: entry).catchError((_) => null),
+    );
   }
 }

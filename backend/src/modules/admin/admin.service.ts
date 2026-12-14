@@ -1015,6 +1015,7 @@ export async function listLiveFleetTelemetry(operatorId?: string | null) {
       departureTime: s.departureTime,
       busName: s.bus.name,
       busNumber: s.bus.busNumber,
+      serviceNumber: s.bus.serviceNumber,
       operatorName: s.bus.operator.name,
       route: `${s.route.originCity.name} → ${s.route.destinationCity.name}`,
       latestPing: ping,
@@ -1023,4 +1024,303 @@ export async function listLiveFleetTelemetry(operatorId?: string | null) {
       openIncidentsCount: s.incidents.length,
     };
   });
+}
+
+function cleanOptionalText(val: unknown): string | null | undefined {
+  if (val === undefined) return undefined;
+  const s = String(val ?? '').trim();
+  return s.length > 0 ? s : null;
+}
+
+export async function getSidebarCounts(operatorId?: string | null) {
+  const cacheKey = `admin:sidebar_counts:${operatorId ?? 'all'}`;
+  const cached = await redisCache.getJson<{
+    bookings: number;
+    offers: number;
+    users: number;
+    conductors: number;
+    reports: number;
+  }>(cacheKey);
+  if (cached) return cached;
+
+  const [bookings, offers, users, conductors, reports] = await Promise.all([
+    prisma.booking.count(
+      operatorId ? { where: { schedule: { bus: { operatorId } } } } : undefined
+    ),
+    prisma.coupon.count({
+      where: operatorId ? { OR: [{ operatorId }, { operatorId: null }] } : undefined,
+    }),
+    prisma.user.count({ where: { deletedAt: null } }),
+    prisma.user.count({ where: { deletedAt: null, role: UserRole.CONDUCTOR } }),
+    prisma.busOperator.count(),
+  ]);
+
+  const counts = { bookings, offers, users, conductors, reports };
+  await redisCache.setJson(cacheKey, counts, 20);
+  return counts;
+}
+
+export async function listAdminBuses(operatorId?: string | null) {
+  const cacheKey = `admin:buses:${operatorId ?? 'all'}`;
+  const cached = await redisCache.getJson<unknown[]>(cacheKey);
+  if (cached) return cached;
+
+  const data = await prisma.bus.findMany({
+    where: { deletedAt: null, ...(operatorId ? { operatorId } : {}) },
+    include: {
+      operator: { select: { id: true, name: true, rating: true } },
+      seatLayout: {
+        select: { id: true, name: true, totalDecks: true, rows: true, columns: true },
+      },
+      amenities: true,
+    },
+    orderBy: { createdAt: 'desc' },
+  });
+  await redisCache.setJson(cacheKey, data, 20);
+  return data;
+}
+
+export async function listAdminSchedules(operatorId?: string | null) {
+  const cacheKey = `admin:schedules:${operatorId ?? 'all'}`;
+  const cached = await redisCache.getJson<unknown[]>(cacheKey);
+  if (cached) return cached;
+
+  const data = await prisma.busSchedule.findMany({
+    where: operatorId ? { bus: { operatorId } } : undefined,
+    include: {
+      bus: {
+        select: {
+          id: true,
+          name: true,
+          busNumber: true,
+          serviceNumber: true,
+          operator: { select: { id: true, name: true } },
+        },
+      },
+      route: {
+        include: {
+          originCity: { select: { id: true, name: true } },
+          destinationCity: { select: { id: true, name: true } },
+        },
+      },
+      assignments: {
+        where: { isActive: true },
+        include: {
+          conductor: {
+            select: {
+              id: true,
+              phone: true,
+              email: true,
+              profile: { select: { fullName: true } },
+              staffProfile: { select: { staffCode: true } },
+            },
+          },
+          driver: {
+            select: {
+              id: true,
+              phone: true,
+              email: true,
+              profile: { select: { fullName: true } },
+              staffProfile: { select: { staffCode: true, licenseNumber: true } },
+            },
+          },
+        },
+      },
+      seatBlocks: { where: { status: SeatBlockStatus.ACTIVE }, select: { id: true, seatId: true } },
+    },
+    orderBy: { departureTime: 'asc' },
+  });
+  await redisCache.setJson(cacheKey, data, 15);
+  return data;
+}
+
+export async function getFleetBootstrap(operatorId?: string | null) {
+  const [buses, schedules, layouts, operators] = await Promise.all([
+    listAdminBuses(operatorId),
+    listAdminSchedules(operatorId),
+    prisma.seatLayout.findMany({
+      select: {
+        id: true,
+        name: true,
+        totalDecks: true,
+        rows: true,
+        columns: true,
+        _count: { select: { seats: true } },
+      },
+      orderBy: { name: 'asc' },
+    }),
+    prisma.busOperator.findMany({
+      where: { isActive: true, ...(operatorId ? { id: operatorId } : {}) },
+      select: { id: true, name: true, rating: true, kycStatus: true },
+      orderBy: { name: 'asc' },
+    }),
+  ]);
+
+  const [routes, conductors, drivers] = await Promise.all([
+    prisma.busRoute.findMany({
+      include: {
+        originCity: { select: { id: true, name: true } },
+        destinationCity: { select: { id: true, name: true } },
+      },
+      orderBy: { createdAt: 'desc' },
+    }),
+    listConductors(),
+    listStaffByRole('DRIVER', operatorId),
+  ]);
+
+  return { buses, schedules, layouts, operators, routes, conductors, drivers };
+}
+
+export async function invalidateFleetCaches(busId?: string) {
+  await Promise.all([
+    busId ? redisCache.del(`bus:details:${busId}`) : Promise.resolve(),
+    redisCache.delByPrefix('bus:'),
+    redisCache.delByPrefix('search:'),
+    redisCache.delByPrefix('schedule:'),
+    redisCache.delByPrefix('admin:buses:'),
+    redisCache.delByPrefix('admin:schedules:'),
+    redisCache.delByPrefix('admin:sidebar_counts:'),
+  ]);
+}
+
+export async function createBusRecord(body: Record<string, unknown>, adminUserSub: string) {
+  const amenitiesRaw = Array.isArray(body.amenities) ? body.amenities : [];
+  const parsedRating = body.rating !== undefined ? Number(body.rating) : 4.5;
+  const rating = Number.isFinite(parsedRating)
+    ? Math.min(5, Math.max(1, Math.round(parsedRating * 10) / 10))
+    : 4.5;
+
+  const data = await prisma.bus.create({
+    data: {
+      operatorId: String(body.operatorId),
+      seatLayoutId: String(body.seatLayoutId),
+      name: String(body.name ?? '').trim(),
+      busNumber: String(body.busNumber ?? '').trim().toUpperCase(),
+      serviceNumber: cleanOptionalText(body.serviceNumber)?.toUpperCase() ?? null,
+      busModel: cleanOptionalText(body.busModel) ?? null,
+      description: cleanOptionalText(body.description) ?? null,
+      category: (body.category ?? 'AC_SLEEPER') as never,
+      axleType: String(body.axleType ?? 'SINGLE_AXLE'),
+      totalSeats: Math.max(1, Number(body.totalSeats) || 30),
+      isAc: body.isAc !== false,
+      hasSleeper: body.hasSleeper !== false,
+      hasSeater: Boolean(body.hasSeater),
+      womenFriendly: body.womenFriendly !== false,
+      rating,
+      cancellationPolicy: cleanOptionalText(body.cancellationPolicy) ?? null,
+      passengerPolicy: cleanOptionalText(body.passengerPolicy) ?? null,
+      luggagePolicy: cleanOptionalText(body.luggagePolicy) ?? null,
+      gpsDeviceId: cleanOptionalText(body.gpsDeviceId) ?? null,
+      isActive: body.isActive !== false,
+      ...(amenitiesRaw.length > 0
+        ? {
+            amenities: {
+              create: amenitiesRaw.map((a) => ({
+                code: String((a as { code?: unknown }).code ?? '').trim().toUpperCase(),
+                label: String((a as { label?: unknown }).label ?? '').trim(),
+              })),
+            },
+          }
+        : {}),
+    },
+    include: {
+      operator: { select: { id: true, name: true, rating: true } },
+      seatLayout: {
+        select: { id: true, name: true, totalDecks: true, rows: true, columns: true },
+      },
+      amenities: true,
+    },
+  });
+
+  const adminId = await resolveAdminId(adminUserSub);
+  if (adminId) await logAdminAction(adminId, 'CREATE_BUS', 'Bus', data.id);
+  await invalidateFleetCaches(data.id);
+  return data;
+}
+
+export async function updateBusRecord(busId: string, body: Record<string, unknown>) {
+  const amenitiesRaw = Array.isArray(body.amenities) ? body.amenities : null;
+  const parsedRating = body.rating !== undefined ? Number(body.rating) : undefined;
+  const rating =
+    parsedRating !== undefined && Number.isFinite(parsedRating)
+      ? Math.min(5, Math.max(1, Math.round(parsedRating * 10) / 10))
+      : undefined;
+
+  const data = await prisma.$transaction(async (tx) => {
+    const updated = await tx.bus.update({
+      where: { id: busId },
+      data: {
+        ...(body.operatorId !== undefined ? { operatorId: String(body.operatorId) } : {}),
+        ...(body.seatLayoutId !== undefined ? { seatLayoutId: String(body.seatLayoutId) } : {}),
+        ...(body.name !== undefined ? { name: String(body.name).trim() } : {}),
+        ...(body.busNumber !== undefined
+          ? { busNumber: String(body.busNumber).trim().toUpperCase() }
+          : {}),
+        ...(body.serviceNumber !== undefined
+          ? {
+              serviceNumber:
+                cleanOptionalText(body.serviceNumber)?.toUpperCase() ?? null,
+            }
+          : {}),
+        ...(body.busModel !== undefined
+          ? { busModel: cleanOptionalText(body.busModel) ?? null }
+          : {}),
+        ...(body.description !== undefined
+          ? { description: cleanOptionalText(body.description) ?? null }
+          : {}),
+        ...(body.category !== undefined ? { category: body.category as never } : {}),
+        ...(body.axleType !== undefined ? { axleType: String(body.axleType) } : {}),
+        ...(body.totalSeats !== undefined
+          ? { totalSeats: Math.max(1, Number(body.totalSeats) || 30) }
+          : {}),
+        ...(body.isAc !== undefined ? { isAc: Boolean(body.isAc) } : {}),
+        ...(body.hasSleeper !== undefined ? { hasSleeper: Boolean(body.hasSleeper) } : {}),
+        ...(body.hasSeater !== undefined ? { hasSeater: Boolean(body.hasSeater) } : {}),
+        ...(body.womenFriendly !== undefined
+          ? { womenFriendly: Boolean(body.womenFriendly) }
+          : {}),
+        ...(rating !== undefined ? { rating } : {}),
+        ...(body.cancellationPolicy !== undefined
+          ? { cancellationPolicy: cleanOptionalText(body.cancellationPolicy) ?? null }
+          : {}),
+        ...(body.passengerPolicy !== undefined
+          ? { passengerPolicy: cleanOptionalText(body.passengerPolicy) ?? null }
+          : {}),
+        ...(body.luggagePolicy !== undefined
+          ? { luggagePolicy: cleanOptionalText(body.luggagePolicy) ?? null }
+          : {}),
+        ...(body.gpsDeviceId !== undefined
+          ? { gpsDeviceId: cleanOptionalText(body.gpsDeviceId) ?? null }
+          : {}),
+        ...(body.isActive !== undefined ? { isActive: Boolean(body.isActive) } : {}),
+      },
+    });
+
+    if (amenitiesRaw !== null) {
+      await tx.busAmenity.deleteMany({ where: { busId } });
+      if (amenitiesRaw.length > 0) {
+        await tx.busAmenity.createMany({
+          data: amenitiesRaw.map((a) => ({
+            busId,
+            code: String((a as { code?: unknown }).code ?? '').trim().toUpperCase(),
+            label: String((a as { label?: unknown }).label ?? '').trim(),
+          })),
+        });
+      }
+    }
+
+    return tx.bus.findUniqueOrThrow({
+      where: { id: updated.id },
+      include: {
+        operator: { select: { id: true, name: true, rating: true } },
+        seatLayout: {
+          select: { id: true, name: true, totalDecks: true, rows: true, columns: true },
+        },
+        amenities: true,
+      },
+    });
+  });
+
+  await invalidateFleetCaches(busId);
+  return data;
 }

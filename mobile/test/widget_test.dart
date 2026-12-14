@@ -510,24 +510,31 @@ void main() {
       ],
     );
 
-    await tester.pumpWidget(
-      MaterialApp(
-        theme: AppTheme.light(),
-        home: const TicketScanConfirmScreen(
-          result: verifyResult,
-          confirmAnimationDelay: Duration(milliseconds: 250),
+    for (final size in const [Size(320, 568), Size(390, 844)]) {
+      tester.view.physicalSize = size;
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          key: ValueKey(size),
+          theme: AppTheme.light(),
+          home: const TicketScanConfirmScreen(
+            result: verifyResult,
+            confirmAnimationDelay: Duration(milliseconds: 250),
+          ),
         ),
-      ),
-    );
-    await tester.pump();
-    expect(find.text('TICKET CONFIRMED'), findsOneWidget);
+      );
+      await tester.pump();
+      expect(find.text('TICKET CONFIRMED'), findsOneWidget);
 
-    await tester.pump(const Duration(milliseconds: 300));
-    await tester.pump(const Duration(milliseconds: 400));
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.pump(const Duration(milliseconds: 400));
 
-    expect(find.text('Passenger Ticket Verified'), findsOneWidget);
-    expect(find.text('Uday Sai'), findsOneWidget);
-    expect(find.text('Scan Next Ticket'), findsOneWidget);
-    expect(tester.takeException(), isNull);
+      expect(find.text('Passenger Ticket Verified'), findsOneWidget);
+      expect(find.text('Uday Sai'), findsOneWidget);
+      expect(find.text('Scan Next Ticket'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    }
   });
 }

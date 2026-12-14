@@ -27,6 +27,12 @@ class BusScheduleModel {
     this.boardingPoints = const [],
     this.droppingPoints = const [],
     this.cancellationPolicy,
+    this.passengerPolicy,
+    this.luggagePolicy,
+    this.serviceNumber,
+    this.busModel,
+    this.description,
+    this.seatLayoutName,
     this.operatorId,
     this.routeId,
   });
@@ -58,6 +64,12 @@ class BusScheduleModel {
   final List<Map<String, dynamic>> boardingPoints;
   final List<Map<String, dynamic>> droppingPoints;
   final String? cancellationPolicy;
+  final String? passengerPolicy;
+  final String? luggagePolicy;
+  final String? serviceNumber;
+  final String? busModel;
+  final String? description;
+  final String? seatLayoutName;
   final String? operatorId;
   final String? routeId;
 
@@ -106,6 +118,12 @@ class BusScheduleModel {
       droppingPoints:
           (route['droppingPoints'] as List<dynamic>? ?? const []).cast<Map<String, dynamic>>(),
       cancellationPolicy: bus['cancellationPolicy']?.toString(),
+      passengerPolicy: bus['passengerPolicy']?.toString(),
+      luggagePolicy: bus['luggagePolicy']?.toString(),
+      serviceNumber: bus['serviceNumber']?.toString(),
+      busModel: bus['busModel']?.toString(),
+      description: bus['description']?.toString(),
+      seatLayoutName: bus['seatLayoutName']?.toString(),
       operatorId: op['id']?.toString(),
       routeId: route['id']?.toString(),
     );

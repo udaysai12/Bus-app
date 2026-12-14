@@ -33,14 +33,27 @@ router.get('/reports', async (_req: Request, res: Response, next: NextFunction) 
   }
 });
 
+router.get('/sidebar-counts', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const data = await adminService.getSidebarCounts(getScopedOperatorId(req.user));
+    sendSuccess(res, data, 'Sidebar counts retrieved');
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.get('/fleet-bootstrap', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const data = await adminService.getFleetBootstrap(getScopedOperatorId(req.user));
+    sendSuccess(res, data, 'Fleet bootstrap retrieved');
+  } catch (err) {
+    next(err);
+  }
+});
+
 router.get('/buses', async (req: Request, res: Response, next: NextFunction) => {
   try {
-    const scopedOp = getScopedOperatorId(req.user);
-    const data = await prisma.bus.findMany({
-      where: { deletedAt: null, ...(scopedOp ? { operatorId: scopedOp } : {}) },
-      include: { operator: true, seatLayout: true, amenities: true },
-      orderBy: { createdAt: 'desc' },
-    });
+    const data = await adminService.listAdminBuses(getScopedOperatorId(req.user));
     sendSuccess(res, data, 'Buses retrieved');
   } catch (err) {
     next(err);
@@ -49,19 +62,10 @@ router.get('/buses', async (req: Request, res: Response, next: NextFunction) => 
 
 router.post('/buses', async (req: Request, res: Response, next: NextFunction) => {
   try {
-    const { amenities, ...busData } = req.body;
-    const data = await prisma.bus.create({
-      data: {
-        ...busData,
-        ...(Array.isArray(amenities)
-          ? { amenities: { create: amenities } }
-          : {}),
-      },
-      include: { operator: true, amenities: true },
-    });
-    const adminId = await adminService.resolveAdminId(req.user!.sub);
-    if (adminId) await adminService.logAdminAction(adminId, 'CREATE_BUS', 'Bus', data.id);
-    await Promise.all([redisCache.delByPrefix('bus:'), redisCache.delByPrefix('search:')]);
+    const data = await adminService.createBusRecord(
+      req.body as Record<string, unknown>,
+      req.user!.sub
+    );
     sendSuccess(res, data, 'Bus created', 201);
   } catch (err) {
     next(err);
@@ -70,15 +74,10 @@ router.post('/buses', async (req: Request, res: Response, next: NextFunction) =>
 
 router.patch('/buses/:busId', async (req: Request, res: Response, next: NextFunction) => {
   try {
-    const data = await prisma.bus.update({
-      where: { id: String(req.params.busId) },
-      data: req.body,
-    });
-    await Promise.all([
-      redisCache.del(`bus:details:${req.params.busId}`),
-      redisCache.delByPrefix('search:'),
-      redisCache.delByPrefix('schedule:'),
-    ]);
+    const data = await adminService.updateBusRecord(
+      String(req.params.busId),
+      req.body as Record<string, unknown>
+    );
     sendSuccess(res, data, 'Bus updated');
   } catch (err) {
     next(err);
@@ -87,15 +86,12 @@ router.patch('/buses/:busId', async (req: Request, res: Response, next: NextFunc
 
 router.delete('/buses/:busId', async (req: Request, res: Response, next: NextFunction) => {
   try {
+    const busId = String(req.params.busId);
     const data = await prisma.bus.update({
-      where: { id: String(req.params.busId) },
+      where: { id: busId },
       data: { isActive: false, deletedAt: new Date() },
     });
-    await Promise.all([
-      redisCache.del(`bus:details:${req.params.busId}`),
-      redisCache.delByPrefix('search:'),
-      redisCache.delByPrefix('schedule:'),
-    ]);
+    await adminService.invalidateFleetCaches(busId);
     sendSuccess(res, data, 'Bus deactivated');
   } catch (err) {
     next(err);
@@ -152,39 +148,7 @@ router.post('/routes', async (req: Request, res: Response, next: NextFunction) =
 
 router.get('/schedules', async (req: Request, res: Response, next: NextFunction) => {
   try {
-    const scopedOp = getScopedOperatorId(req.user);
-    const data = await prisma.busSchedule.findMany({
-      where: scopedOp ? { bus: { operatorId: scopedOp } } : undefined,
-      include: {
-        bus: { include: { operator: true } },
-        route: { include: { originCity: true, destinationCity: true } },
-        assignments: {
-          where: { isActive: true },
-          include: {
-            conductor: {
-              select: {
-                id: true,
-                phone: true,
-                email: true,
-                profile: { select: { fullName: true } },
-                staffProfile: { select: { staffCode: true } },
-              },
-            },
-            driver: {
-              select: {
-                id: true,
-                phone: true,
-                email: true,
-                profile: { select: { fullName: true } },
-                staffProfile: { select: { staffCode: true, licenseNumber: true } },
-              },
-            },
-          },
-        },
-        seatBlocks: { where: { status: 'ACTIVE' } },
-      },
-      orderBy: { departureTime: 'asc' },
-    });
+    const data = await adminService.listAdminSchedules(getScopedOperatorId(req.user));
     sendSuccess(res, data, 'Schedules retrieved');
   } catch (err) {
     next(err);
@@ -200,19 +164,32 @@ router.post('/schedules', async (req: Request, res: Response, next: NextFunction
         arrivalTime: new Date(req.body.arrivalTime),
       },
     });
-    await redisCache.delByPrefix('search:');
+    await adminService.invalidateFleetCaches();
     sendSuccess(res, data, 'Schedule created', 201);
   } catch (err) {
     next(err);
   }
 });
 
-router.get('/seat-layouts', async (_req: Request, res: Response, next: NextFunction) => {
+router.get('/seat-layouts', async (req: Request, res: Response, next: NextFunction) => {
   try {
-    const data = await prisma.seatLayout.findMany({
-      include: { seats: true },
-      orderBy: { name: 'asc' },
-    });
+    const summaryOnly = req.query.summary === '1' || req.query.summary === 'true';
+    const data = summaryOnly
+      ? await prisma.seatLayout.findMany({
+          select: {
+            id: true,
+            name: true,
+            totalDecks: true,
+            rows: true,
+            columns: true,
+            _count: { select: { seats: true } },
+          },
+          orderBy: { name: 'asc' },
+        })
+      : await prisma.seatLayout.findMany({
+          include: { seats: true },
+          orderBy: { name: 'asc' },
+        });
     sendSuccess(res, data, 'Seat layouts retrieved');
   } catch (err) {
     next(err);

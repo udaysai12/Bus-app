@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import '../config/env_config.dart';
@@ -84,7 +85,8 @@ class DioClient {
   late final Dio _dio;
   final SecureStorageService _secureStorage;
   final AppCacheService? _cache;
-  bool _isRefreshing = false;
+  Completer<bool>? _refreshCompleter;
+  final Map<String, Future<dynamic>> _inFlightGets = {};
   DateTime? _lastRateLimitAlertAt;
 
   AppCacheService? get cache => _cache;
@@ -118,27 +120,44 @@ class DioClient {
   }
 
   Future<bool> _tryRefresh() async {
-    if (_isRefreshing) return false;
-    _isRefreshing = true;
+    if (_refreshCompleter != null) {
+      return _refreshCompleter!.future;
+    }
+    final completer = Completer<bool>();
+    _refreshCompleter = completer;
     try {
       final refreshToken = await _secureStorage.getRefreshToken();
-      if (refreshToken == null || refreshToken.isEmpty) return false;
-      final res = await Dio(BaseOptions(baseUrl: EnvConfig.apiBaseUrl)).post(
+      if (refreshToken == null || refreshToken.isEmpty) {
+        completer.complete(false);
+        return false;
+      }
+      final res = await Dio(
+        BaseOptions(
+          baseUrl: EnvConfig.apiBaseUrl,
+          connectTimeout: const Duration(seconds: 10),
+          receiveTimeout: const Duration(seconds: 12),
+        ),
+      ).post(
         ApiEndpoints.refresh,
         data: {'refreshToken': refreshToken},
       );
       final tokens = res.data['data']?['tokens'] as Map<String, dynamic>?;
-      if (tokens == null) return false;
+      if (tokens == null) {
+        completer.complete(false);
+        return false;
+      }
       await _secureStorage.saveTokens(
         accessToken: tokens['accessToken'] as String,
         refreshToken: tokens['refreshToken'] as String,
       );
+      completer.complete(true);
       return true;
     } catch (_) {
       await _secureStorage.clearTokens();
+      if (!completer.isCompleted) completer.complete(false);
       return false;
     } finally {
-      _isRefreshing = false;
+      _refreshCompleter = null;
     }
   }
 
@@ -161,6 +180,38 @@ class DioClient {
       }
     }
 
+    final flightKey = '$path?${query ?? const {}}';
+    final existing = !forceRefresh ? _inFlightGets[flightKey] : null;
+    if (existing != null) {
+      return existing;
+    }
+
+    final future = _executeGet(
+      path,
+      query: query,
+      cacheKey: cacheKey,
+      cacheTtl: cacheTtl,
+      persistCache: persistCache,
+      staleFallback: staleFallback,
+    );
+    _inFlightGets[flightKey] = future;
+    try {
+      return await future;
+    } finally {
+      if (_inFlightGets[flightKey] == future) {
+        _inFlightGets.remove(flightKey);
+      }
+    }
+  }
+
+  Future<dynamic> _executeGet(
+    String path, {
+    Map<String, dynamic>? query,
+    String? cacheKey,
+    Duration cacheTtl = const Duration(minutes: 5),
+    bool persistCache = true,
+    bool staleFallback = true,
+  }) async {
     try {
       final res = await _dio.get(path, queryParameters: query);
       if (cacheKey != null && _cache != null) {

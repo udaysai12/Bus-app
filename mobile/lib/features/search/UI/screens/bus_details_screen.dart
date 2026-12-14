@@ -132,6 +132,76 @@ class BusDetailsScreen extends StatelessWidget {
                           ],
                         ),
                       ),
+                      if ((schedule.passengerPolicy != null &&
+                              schedule.passengerPolicy!.isNotEmpty) ||
+                          (schedule.luggagePolicy != null &&
+                              schedule.luggagePolicy!.isNotEmpty)) ...[
+                        const SizedBox(height: 12),
+                        Container(
+                          padding: const EdgeInsets.all(14),
+                          decoration: BoxDecoration(
+                            color: scheme.surface,
+                            borderRadius: BorderRadius.circular(18),
+                            border: Border.all(color: scheme.outline),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              if (schedule.passengerPolicy != null &&
+                                  schedule.passengerPolicy!.isNotEmpty)
+                                Row(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Icon(
+                                      Icons.badge_outlined,
+                                      size: 17,
+                                      color: scheme.onSurfaceVariant,
+                                    ),
+                                    const SizedBox(width: 10),
+                                    Expanded(
+                                      child: Text(
+                                        schedule.passengerPolicy!,
+                                        style: TextStyle(
+                                          color: scheme.onSurfaceVariant,
+                                          fontSize: 12.5,
+                                          height: 1.35,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              if (schedule.passengerPolicy != null &&
+                                  schedule.passengerPolicy!.isNotEmpty &&
+                                  schedule.luggagePolicy != null &&
+                                  schedule.luggagePolicy!.isNotEmpty)
+                                const SizedBox(height: 10),
+                              if (schedule.luggagePolicy != null &&
+                                  schedule.luggagePolicy!.isNotEmpty)
+                                Row(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Icon(
+                                      Icons.luggage_outlined,
+                                      size: 17,
+                                      color: scheme.onSurfaceVariant,
+                                    ),
+                                    const SizedBox(width: 10),
+                                    Expanded(
+                                      child: Text(
+                                        schedule.luggagePolicy!,
+                                        style: TextStyle(
+                                          color: scheme.onSurfaceVariant,
+                                          fontSize: 12.5,
+                                          height: 1.35,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                            ],
+                          ),
+                        ),
+                      ],
                     ],
                   ),
                 ),

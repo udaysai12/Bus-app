@@ -58,21 +58,14 @@ function AdminShellInner({ children }: { children: React.ReactNode }) {
 
   const loadSidebarCounts = useCallback(async () => {
     try {
-      const [b, c, u, cond, r] = await Promise.all([
-        apiClient.get('/admin/bookings'),
-        apiClient.get('/admin/coupons'),
-        apiClient.get('/admin/users'),
-        apiClient.get('/admin/conductors'),
-        apiClient.get('/admin/reports'),
-      ]);
-      const opPerf =
-        (r.data?.data?.operatorPerformance as Array<unknown> | undefined) ?? [];
+      const res = await apiClient.get('/admin/sidebar-counts');
+      const data = (res.data?.data as Partial<SidebarCounts> | undefined) ?? {};
       setCounts({
-        bookings: Array.isArray(b.data?.data) ? b.data.data.length : 0,
-        offers: Array.isArray(c.data?.data) ? c.data.data.length : 0,
-        users: Array.isArray(u.data?.data) ? u.data.data.length : 0,
-        conductors: Array.isArray(cond.data?.data) ? cond.data.data.length : 0,
-        reports: opPerf.length,
+        bookings: typeof data.bookings === 'number' ? data.bookings : 0,
+        offers: typeof data.offers === 'number' ? data.offers : 0,
+        users: typeof data.users === 'number' ? data.users : 0,
+        conductors: typeof data.conductors === 'number' ? data.conductors : 0,
+        reports: typeof data.reports === 'number' ? data.reports : 0,
       });
     } catch {
       // Keep last known counts if backend is temporarily unreachable.

@@ -151,43 +151,101 @@ class BusHeroShowcaseCard extends StatelessWidget {
               height: 1.2,
             ),
           ),
-          const SizedBox(height: 6),
-          Row(
+          if (schedule.busModel != null && schedule.busModel!.isNotEmpty) ...[
+            const SizedBox(height: 3),
+            Text(
+              schedule.busModel!,
+              style: TextStyle(
+                color: scheme.onSurfaceVariant,
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ],
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            runSpacing: 6,
+            crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              Expanded(
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                decoration: BoxDecoration(
+                  color: scheme.onSurface.withValues(alpha: 0.07),
+                  borderRadius: BorderRadius.circular(8),
+                ),
                 child: Text(
-                  '${schedule.busNumber} • ${_formatAxle(schedule.axleType)}',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
+                  schedule.busNumber,
                   style: TextStyle(
-                    color: scheme.onSurfaceVariant,
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.w500,
+                    color: scheme.onSurface,
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w700,
                   ),
                 ),
               ),
-              const SizedBox(width: 8),
-              Flexible(
-                child: Container(
+              if (schedule.serviceNumber != null &&
+                  schedule.serviceNumber!.isNotEmpty)
+                Container(
                   padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
                   decoration: BoxDecoration(
-                    color: (lowSeats ? AppColors.warning : AppColors.success).withValues(alpha: 0.14),
-                    borderRadius: BorderRadius.circular(20),
+                    color: AppColors.accentRed.withValues(alpha: 0.1),
+                    borderRadius: BorderRadius.circular(8),
                   ),
                   child: Text(
-                    '${schedule.availableSeats} / ${schedule.totalSeats} seats left',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      color: lowSeats ? AppColors.warning : AppColors.success,
+                    'Svc: ${schedule.serviceNumber!}',
+                    style: const TextStyle(
+                      color: AppColors.accentRed,
                       fontSize: 11.5,
                       fontWeight: FontWeight.w700,
                     ),
                   ),
                 ),
+              Text(
+                '${_formatAxle(schedule.axleType)}${schedule.seatLayoutName != null && schedule.seatLayoutName!.isNotEmpty ? " • ${schedule.seatLayoutName}" : ""}',
+                style: TextStyle(
+                  color: scheme.onSurfaceVariant,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                decoration: BoxDecoration(
+                  color: (lowSeats ? AppColors.warning : AppColors.success)
+                      .withValues(alpha: 0.14),
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: Text(
+                  '${schedule.availableSeats} / ${schedule.totalSeats} seats left',
+                  style: TextStyle(
+                    color: lowSeats ? AppColors.warning : AppColors.success,
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
               ),
             ],
           ),
+          if (schedule.description != null && schedule.description!.isNotEmpty) ...[
+            const SizedBox(height: 10),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+              decoration: BoxDecoration(
+                color: scheme.onSurface.withValues(alpha: 0.04),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: scheme.outline.withValues(alpha: 0.6)),
+              ),
+              child: Text(
+                schedule.description!,
+                style: TextStyle(
+                  color: scheme.onSurfaceVariant,
+                  fontSize: 12.5,
+                  height: 1.35,
+                ),
+              ),
+            ),
+          ],
         ],
       ),
     );

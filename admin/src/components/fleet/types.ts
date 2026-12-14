@@ -3,18 +3,25 @@ export type FleetTab = 'coaches' | 'schedules' | 'crew';
 export interface CoachFormValues {
   name: string;
   busNumber: string;
+  serviceNumber: string;
+  busModel: string;
+  description: string;
   operatorId: string;
   seatLayoutId: string;
   category: string;
   axleType: string;
   totalSeats: string;
+  rating: string;
+  gpsDeviceId: string;
   isAc: boolean;
   hasSleeper: boolean;
   hasSeater: boolean;
   womenFriendly: boolean;
+  isActive: boolean;
   selectedAmenities: string[];
   cancellationPolicy: string;
   passengerPolicy: string;
+  luggagePolicy: string;
 }
 
 export interface ScheduleFormValues {

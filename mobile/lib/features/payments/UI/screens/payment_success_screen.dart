@@ -79,7 +79,7 @@ class _PaymentSuccessScreenState extends State<PaymentSuccessScreen>
   @override
   Widget build(BuildContext context) {
     final size = MediaQuery.sizeOf(context);
-    final animWidth = size.width.clamp(280.0, 460.0);
+    final animWidth = (size.width - 48).clamp(220.0, 420.0);
 
     return PopScope(
       canPop: false,
@@ -123,13 +123,17 @@ class _PaymentSuccessScreenState extends State<PaymentSuccessScreen>
                             color: Color(0xFF00FF97),
                           ),
                           SizedBox(width: 6),
-                          Text(
-                            'LSD TRAVELS • SECURE PAYMENT',
-                            style: TextStyle(
-                              color: Colors.white,
-                              fontSize: 11,
-                              fontWeight: FontWeight.w700,
-                              letterSpacing: 0.8,
+                          Flexible(
+                            child: Text(
+                              'LSD TRAVELS • SECURE PAYMENT',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: Colors.white,
+                                fontSize: 11,
+                                fontWeight: FontWeight.w700,
+                                letterSpacing: 0.8,
+                              ),
                             ),
                           ),
                         ],

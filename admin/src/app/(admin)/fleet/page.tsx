@@ -19,22 +19,41 @@ import {
   toLocalInputValue,
 } from '@/components/fleet/types';
 
+function getLayoutSeatsCount(layout: Record<string, unknown> | undefined): string {
+  if (!layout) return '30';
+  const countObj = layout._count as { seats?: number } | undefined;
+  if (typeof countObj?.seats === 'number' && countObj.seats > 0) {
+    return String(countObj.seats);
+  }
+  if (Array.isArray(layout.seats) && layout.seats.length > 0) {
+    return String(layout.seats.length);
+  }
+  return '30';
+}
+
 function createInitialCoachForm(operatorId = '', seatLayoutId = '', seatsCount = '30'): CoachFormValues {
   return {
     name: '',
     busNumber: '',
+    serviceNumber: '',
+    busModel: '',
+    description: '',
     operatorId,
     seatLayoutId,
     category: 'AC_SLEEPER',
     axleType: 'MULTI_AXLE',
     totalSeats: seatsCount,
+    rating: '4.5',
+    gpsDeviceId: '',
     isAc: true,
     hasSleeper: true,
     hasSeater: false,
     womenFriendly: true,
+    isActive: true,
     selectedAmenities: ['WIFI', 'CHARGING', 'WATER_BOTTLE', 'LIVE_TRACKING'],
     cancellationPolicy: DEFAULT_CANCELLATION_POLICY,
     passengerPolicy: '',
+    luggagePolicy: '1 cabin bag + 15kg check-in luggage free',
   };
 }
 
@@ -78,28 +97,29 @@ export default function FleetPage() {
     null
   );
 
-  const loadAll = useCallback(async () => {
-    setLoading(true);
+  const loadAll = useCallback(async (showSpinner = true) => {
+    if (showSpinner) setLoading(true);
     setLoadError('');
     try {
-      const [b, s, l, o, r, cond, drv] = await Promise.all([
-        apiClient.get('/admin/buses'),
-        apiClient.get('/admin/schedules'),
-        apiClient.get('/admin/seat-layouts'),
-        apiClient.get('/admin/operators'),
-        apiClient.get('/admin/routes'),
-        apiClient.get('/admin/conductors'),
-        apiClient.get('/admin/drivers'),
-      ]);
-      const busList = b.data.data as Array<Record<string, unknown>>;
-      const layoutList = l.data.data as Array<Record<string, unknown>>;
-      const opList = o.data.data as Array<Record<string, unknown>>;
-      const routeList = r.data.data as Array<Record<string, unknown>>;
-      const condList = (cond.data.data as Array<Record<string, unknown>>) ?? [];
-      const drvList = (drv.data.data as Array<Record<string, unknown>>) ?? [];
+      const res = await apiClient.get('/admin/fleet-bootstrap');
+      const boot = res.data.data as {
+        buses?: Array<Record<string, unknown>>;
+        schedules?: Array<Record<string, unknown>>;
+        layouts?: Array<Record<string, unknown>>;
+        operators?: Array<Record<string, unknown>>;
+        routes?: Array<Record<string, unknown>>;
+        conductors?: Array<Record<string, unknown>>;
+        drivers?: Array<Record<string, unknown>>;
+      };
+      const busList = boot.buses ?? [];
+      const layoutList = boot.layouts ?? [];
+      const opList = boot.operators ?? [];
+      const routeList = boot.routes ?? [];
+      const condList = boot.conductors ?? [];
+      const drvList = boot.drivers ?? [];
 
       setBuses(busList);
-      setSchedules(s.data.data);
+      setSchedules(boot.schedules ?? []);
       setLayouts(layoutList);
       setOperators(opList);
       setRoutes(routeList);
@@ -107,10 +127,7 @@ export default function FleetPage() {
       setDrivers(drvList.filter((d) => d.isActive !== false));
 
       const firstLayout = layoutList[0];
-      const defaultSeats =
-        firstLayout && Array.isArray(firstLayout.seats) && firstLayout.seats.length > 0
-          ? String(firstLayout.seats.length)
-          : '30';
+      const defaultSeats = getLayoutSeatsCount(firstLayout);
 
       setCoachForm((prev) => ({
         ...prev,
@@ -164,10 +181,7 @@ export default function FleetPage() {
 
   const handleLayoutChange = (nextLayoutId: string) => {
     const chosen = layouts.find((l) => String(l.id) === nextLayoutId);
-    const nextSeats =
-      chosen && Array.isArray(chosen.seats) && chosen.seats.length > 0
-        ? String(chosen.seats.length)
-        : coachForm.totalSeats;
+    const nextSeats = getLayoutSeatsCount(chosen);
     setCoachForm((prev) => ({
       ...prev,
       seatLayoutId: nextLayoutId,
@@ -179,12 +193,7 @@ export default function FleetPage() {
     setEditingBusId(null);
     const chosenLayout =
       layouts.find((l) => String(l.id) === coachForm.seatLayoutId) ?? layouts[0];
-    const seatsCount =
-      chosenLayout &&
-      Array.isArray(chosenLayout.seats) &&
-      chosenLayout.seats.length > 0
-        ? String(chosenLayout.seats.length)
-        : '30';
+    const seatsCount = getLayoutSeatsCount(chosenLayout);
     setCoachForm(
       createInitialCoachForm(
         coachForm.operatorId || String(operators[0]?.id ?? ''),
@@ -198,23 +207,35 @@ export default function FleetPage() {
     setActiveTab('coaches');
     setNotice(null);
     setEditingBusId(String(bus.id));
+    const existingAmenities = Array.isArray(bus.amenities)
+      ? bus.amenities
+          .map((a) => String((a as { code?: unknown }).code ?? '').toUpperCase())
+          .filter(Boolean)
+      : [];
     setCoachForm({
       name: String(bus.name ?? ''),
       busNumber: String(bus.busNumber ?? ''),
+      serviceNumber: String(bus.serviceNumber ?? ''),
+      busModel: String(bus.busModel ?? ''),
+      description: String(bus.description ?? ''),
       operatorId: String(bus.operatorId ?? coachForm.operatorId),
       seatLayoutId: String(bus.seatLayoutId ?? coachForm.seatLayoutId),
       category: String(bus.category ?? 'AC_SLEEPER'),
       axleType: String(bus.axleType ?? 'SINGLE_AXLE'),
       totalSeats: String(bus.totalSeats ?? 30),
+      rating: String(bus.rating ?? 4.5),
+      gpsDeviceId: String(bus.gpsDeviceId ?? ''),
       isAc: Boolean(bus.isAc),
       hasSleeper: Boolean(bus.hasSleeper),
       hasSeater: Boolean(bus.hasSeater),
       womenFriendly: Boolean(bus.womenFriendly ?? true),
-      selectedAmenities: ['WIFI', 'CHARGING', 'WATER_BOTTLE', 'LIVE_TRACKING'],
+      isActive: bus.isActive !== false,
+      selectedAmenities: existingAmenities,
       cancellationPolicy: String(
         bus.cancellationPolicy ?? DEFAULT_CANCELLATION_POLICY
       ),
       passengerPolicy: String(bus.passengerPolicy ?? ''),
+      luggagePolicy: String(bus.luggagePolicy ?? ''),
     });
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
@@ -231,20 +252,32 @@ export default function FleetPage() {
     }
 
     setSubmittingCoach(true);
+    const amenities = AMENITY_PRESETS.filter((a) =>
+      coachForm.selectedAmenities.includes(a.code)
+    ).map((a) => ({ code: a.code, label: a.label }));
+
     const scalarPayload = {
       operatorId: coachForm.operatorId,
       seatLayoutId: coachForm.seatLayoutId,
       name: coachForm.name.trim(),
       busNumber: coachForm.busNumber.trim().toUpperCase(),
+      serviceNumber: coachForm.serviceNumber.trim().toUpperCase() || null,
+      busModel: coachForm.busModel.trim() || null,
+      description: coachForm.description.trim() || null,
       category: coachForm.category,
       axleType: coachForm.axleType,
       totalSeats: Math.max(1, Number(coachForm.totalSeats) || 30),
+      rating: Math.min(5, Math.max(1, Number(coachForm.rating) || 4.5)),
+      gpsDeviceId: coachForm.gpsDeviceId.trim() || null,
       isAc: coachForm.isAc,
       hasSleeper: coachForm.hasSleeper,
       hasSeater: coachForm.hasSeater,
       womenFriendly: coachForm.womenFriendly,
+      isActive: coachForm.isActive,
       cancellationPolicy: coachForm.cancellationPolicy.trim() || null,
       passengerPolicy: coachForm.passengerPolicy.trim() || null,
+      luggagePolicy: coachForm.luggagePolicy.trim() || null,
+      amenities,
     };
 
     try {
@@ -252,14 +285,11 @@ export default function FleetPage() {
         await apiClient.patch(`/admin/buses/${editingBusId}`, scalarPayload);
         setNotice({ tone: 'success', text: 'Coach details updated successfully.' });
       } else {
-        const amenities = AMENITY_PRESETS.filter((a) =>
-          coachForm.selectedAmenities.includes(a.code)
-        ).map((a) => ({ code: a.code, label: a.label }));
-        await apiClient.post('/admin/buses', { ...scalarPayload, amenities });
+        await apiClient.post('/admin/buses', scalarPayload);
         setNotice({ tone: 'success', text: 'New coach registered successfully.' });
       }
       resetCoachForm();
-      await loadAll();
+      await loadAll(false);
     } catch (err: unknown) {
       const msg =
         (err as { response?: { data?: { message?: string } } })?.response?.data
@@ -280,7 +310,7 @@ export default function FleetPage() {
         resetCoachForm();
       }
       setNotice({ tone: 'success', text: 'Coach deactivated.' });
-      await loadAll();
+      await loadAll(false);
     } catch {
       setNotice({ tone: 'error', text: 'Unable to deactivate coach.' });
     } finally {
@@ -316,7 +346,7 @@ export default function FleetPage() {
         baseFare: Math.max(100, Number(scheduleForm.baseFare) || 999),
       });
       setNotice({ tone: 'success', text: 'Bus schedule created successfully.' });
-      await loadAll();
+      await loadAll(false);
     } catch (err: unknown) {
       const msg =
         (err as { response?: { data?: { message?: string } } })?.response?.data
@@ -340,7 +370,7 @@ export default function FleetPage() {
         tone: 'success',
         text: `${label} assignment updated.`,
       });
-      await loadAll();
+      await loadAll(false);
     } catch {
       setNotice({ tone: 'error', text: `Failed to update ${label.toLowerCase()} assignment.` });
     } finally {
@@ -355,7 +385,7 @@ export default function FleetPage() {
   if (loadError && buses.length === 0) {
     return (
       <div className="p-5 md:p-7">
-        <ErrorStateCard message={loadError} onRetry={loadAll} />
+        <ErrorStateCard message={loadError} onRetry={() => loadAll()} />
       </div>
     );
   }
@@ -411,7 +441,7 @@ export default function FleetPage() {
 
             <button
               type="button"
-              onClick={loadAll}
+              onClick={() => loadAll(false)}
               disabled={loading}
               className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border-0 bg-[#24272B] px-4 py-2 text-xs font-semibold text-white transition hover:opacity-90 disabled:opacity-60"
             >

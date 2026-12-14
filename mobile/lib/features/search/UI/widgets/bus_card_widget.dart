@@ -42,7 +42,7 @@ class BusCardWidget extends StatelessWidget {
                         ),
                         const SizedBox(height: 2),
                         Text(
-                          '${schedule.busName} • ${schedule.isAc ? "AC" : "Non-AC"}',
+                          '${schedule.busName}${schedule.busModel != null && schedule.busModel!.isNotEmpty ? " • ${schedule.busModel}" : ""} • ${schedule.isAc ? "AC" : "Non-AC"}',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: Theme.of(context).textTheme.bodyMedium?.copyWith(fontSize: 12.5),
@@ -142,6 +142,11 @@ class BusCardWidget extends StatelessWidget {
                           text: '${schedule.availableSeats} Seats left',
                           highlight: schedule.availableSeats <= 6,
                         ),
+                        if (schedule.busNumber.isNotEmpty)
+                          _TagChip(text: schedule.busNumber),
+                        if (schedule.serviceNumber != null &&
+                            schedule.serviceNumber!.isNotEmpty)
+                          _TagChip(text: 'Svc ${schedule.serviceNumber}'),
                         if (schedule.womenFriendly) const _TagChip(text: 'Women Safe'),
                       ],
                     ),

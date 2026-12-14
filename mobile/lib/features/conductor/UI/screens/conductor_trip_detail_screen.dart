@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
@@ -40,13 +41,17 @@ class _ConductorTripDetailScreenState
   String? _lastScannedRaw;
   DateTime? _lastScanAt;
   bool _showingVerifyOverlay = false;
+  bool _isScanLocked = false;
+  Timer? _resumeScanTimer;
 
   @override
   void initState() {
     super.initState();
     _conductorNotifier = ref.read(conductorProvider.notifier);
     if (widget.enableCameraScanner) {
-      _scannerCtrl = MobileScannerController();
+      _scannerCtrl = MobileScannerController(
+        detectionSpeed: DetectionSpeed.noDuplicates,
+      );
     }
     Future.microtask(() {
       if (mounted) {
@@ -57,50 +62,82 @@ class _ConductorTripDetailScreenState
 
   @override
   void dispose() {
+    _resumeScanTimer?.cancel();
     _conductorNotifier.leaveOverview(widget.scheduleId);
     _scannerCtrl?.dispose();
     _manualCodeCtrl.dispose();
     super.dispose();
   }
 
-  Future<void> _submitCode(String rawCode) async {
+  Future<void> _submitCode(String rawCode, {bool fromScanner = false}) async {
     final code = rawCode.trim();
-    if (code.isEmpty || _showingVerifyOverlay) return;
-    final ok = await ref.read(conductorProvider.notifier).verifyQr(
-          scheduleId: widget.scheduleId,
-          code: code,
-        );
-    if (!mounted) return;
-    if (ok) {
-      _manualCodeCtrl.clear();
-      final res = ref.read(conductorProvider).lastVerifyResult;
-      if (res != null) {
-        _showingVerifyOverlay = true;
-        try {
-          await Navigator.of(context, rootNavigator: true).push<void>(
-            PageRouteBuilder<void>(
-              opaque: false,
-              transitionDuration: const Duration(milliseconds: 240),
-              reverseTransitionDuration: const Duration(milliseconds: 200),
-              pageBuilder: (_, __, ___) => TicketScanConfirmScreen(
-                result: res,
-                onCallPassenger: _callPassenger,
-              ),
-              transitionsBuilder: (_, anim, __, child) => FadeTransition(
-                opacity: CurvedAnimation(parent: anim, curve: Curves.easeOut),
-                child: child,
-              ),
-            ),
+    if (code.isEmpty ||
+        _showingVerifyOverlay ||
+        (!fromScanner && _isScanLocked) ||
+        ref.read(conductorProvider).isVerifying) {
+      if (fromScanner) _isScanLocked = false;
+      return;
+    }
+
+    _isScanLocked = true;
+    if (widget.enableCameraScanner && _scannerCtrl != null) {
+      unawaited(_scannerCtrl!.pause());
+    }
+
+    try {
+      final ok = await ref.read(conductorProvider.notifier).verifyQr(
+            scheduleId: widget.scheduleId,
+            code: code,
           );
-        } finally {
-          _lastScanAt = DateTime.now();
-          _showingVerifyOverlay = false;
+      if (!mounted) return;
+      if (ok) {
+        _manualCodeCtrl.clear();
+        final res = ref.read(conductorProvider).lastVerifyResult;
+        if (res != null) {
+          _showingVerifyOverlay = true;
+          try {
+            await Navigator.of(context, rootNavigator: true).push<void>(
+              PageRouteBuilder<void>(
+                opaque: false,
+                transitionDuration: const Duration(milliseconds: 240),
+                reverseTransitionDuration: const Duration(milliseconds: 200),
+                pageBuilder: (_, __, ___) => TicketScanConfirmScreen(
+                  result: res,
+                  onCallPassenger: _callPassenger,
+                ),
+                transitionsBuilder: (_, anim, __, child) => FadeTransition(
+                  opacity: CurvedAnimation(parent: anim, curve: Curves.easeOut),
+                  child: child,
+                ),
+              ),
+            );
+          } finally {
+            _lastScanAt = DateTime.now();
+            _showingVerifyOverlay = false;
+          }
         }
+        _isScanLocked = false;
+        if (mounted && widget.enableCameraScanner && _scannerCtrl != null) {
+          unawaited(_scannerCtrl!.start());
+        }
+      } else {
+        ShowSnackBar.error(
+          ref.read(conductorProvider).verifyError ?? 'Invalid ticket code',
+        );
+        _resumeScanTimer?.cancel();
+        _resumeScanTimer = Timer(const Duration(milliseconds: 1400), () {
+          if (!mounted) return;
+          _isScanLocked = false;
+          if (widget.enableCameraScanner && _scannerCtrl != null) {
+            unawaited(_scannerCtrl!.start());
+          }
+        });
       }
-    } else {
-      ShowSnackBar.error(
-        ref.read(conductorProvider).verifyError ?? 'Invalid ticket code',
-      );
+    } catch (_) {
+      _isScanLocked = false;
+      if (mounted && widget.enableCameraScanner && _scannerCtrl != null) {
+        unawaited(_scannerCtrl!.start());
+      }
     }
   }
 
@@ -458,23 +495,48 @@ class _ConductorTripDetailScreenState
                   MobileScanner(
                     controller: _scannerCtrl!,
                     onDetect: (capture) {
-                      if (_showingVerifyOverlay ||
+                      if (_isScanLocked ||
+                          _showingVerifyOverlay ||
                           ref.read(conductorProvider).isVerifying) {
                         return;
                       }
-                      final raw = capture.barcodes.firstOrNull?.rawValue;
-                      if (raw == null || raw.trim().isEmpty) return;
+                      final raw = capture.barcodes.firstOrNull?.rawValue?.trim();
+                      if (raw == null || raw.isEmpty) return;
                       final now = DateTime.now();
                       if (_lastScannedRaw == raw &&
                           _lastScanAt != null &&
-                          now.difference(_lastScanAt!).inSeconds < 3) {
+                          now.difference(_lastScanAt!).inSeconds < 5) {
                         return;
                       }
+                      _isScanLocked = true;
                       _lastScannedRaw = raw;
                       _lastScanAt = now;
-                      _submitCode(raw);
+                      _submitCode(raw, fromScanner: true);
                     },
                   ),
+                  if (state.isVerifying || _showingVerifyOverlay)
+                    Container(
+                      color: Colors.black.withValues(alpha: 0.58),
+                      alignment: Alignment.center,
+                      child: const Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          CircularProgressIndicator(
+                            strokeWidth: 2.6,
+                            color: Colors.white,
+                          ),
+                          SizedBox(height: 10),
+                          Text(
+                            'Verifying Ticket...',
+                            style: TextStyle(
+                              color: Colors.white,
+                              fontWeight: FontWeight.w700,
+                              fontSize: 13.5,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
                   Positioned(
                     right: 10,
                     bottom: 10,

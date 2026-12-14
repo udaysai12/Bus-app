@@ -62,8 +62,13 @@ class TripQueryNotifier extends Notifier<TripQueryState> {
   Future<void> loadInitial({bool forceRefresh = false}) async {
     state = state.copyWith(isLoading: true);
     try {
-      final popular = await _repo.getPopular(forceRefresh: forceRefresh);
-      final recent = await _repo.getRecentSearches();
+      final results = await Future.wait([
+        _repo.getPopular(forceRefresh: forceRefresh),
+        _repo.getRecentSearches(),
+      ]);
+      final popular =
+          results[0] as ({List<CityModel> cities, List<PopularRouteModel> routes});
+      final recent = results[1] as List<Map<String, dynamic>>;
       state = state.copyWith(
         popularCities: popular.cities,
         popularRoutes: popular.routes,

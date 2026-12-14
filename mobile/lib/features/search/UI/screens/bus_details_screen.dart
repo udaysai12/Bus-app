@@ -39,6 +39,109 @@ class BusDetailsScreen extends StatelessWidget {
                   index: 1,
                   child: BusScheduleTimelineCard(schedule: schedule),
                 ),
+                if (schedule.photoManifest.isNotEmpty) ...[
+                  const SizedBox(height: 18),
+                  AnimatedStaggerItem(
+                    index: 1,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const _SectionTitle('Coach Pictures'),
+                        const SizedBox(height: 10),
+                        SizedBox(
+                          height: 132,
+                          child: ListView.separated(
+                            scrollDirection: Axis.horizontal,
+                            itemCount: schedule.photoManifest.length,
+                            separatorBuilder: (_, __) => const SizedBox(width: 10),
+                            itemBuilder: (_, idx) {
+                              final item = schedule.photoManifest[idx];
+                              final url = item['url']?.toString() ?? '';
+                              final category = item['category']?.toString() ?? 'COACH';
+                              final isActual = item['isActual'] == true;
+                              return Container(
+                                width: 190,
+                                clipBehavior: Clip.antiAlias,
+                                decoration: BoxDecoration(
+                                  borderRadius: BorderRadius.circular(16),
+                                  border: Border.all(color: scheme.outline),
+                                  color: scheme.surface,
+                                ),
+                                child: Stack(
+                                  fit: StackFit.expand,
+                                  children: [
+                                    if (url.isNotEmpty)
+                                      Image.network(
+                                        url,
+                                        fit: BoxFit.cover,
+                                        errorBuilder: (_, __, ___) => Center(
+                                          child: Icon(
+                                            Icons.directions_bus_rounded,
+                                            color: scheme.onSurfaceVariant,
+                                          ),
+                                        ),
+                                      ),
+                                    Positioned(
+                                      left: 8,
+                                      bottom: 8,
+                                      child: Container(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 8,
+                                          vertical: 4,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: Colors.black.withValues(alpha: 0.68),
+                                          borderRadius: BorderRadius.circular(8),
+                                        ),
+                                        child: Text(
+                                          isActual ? '$category • ACTUAL' : category,
+                                          style: const TextStyle(
+                                            color: Colors.white,
+                                            fontSize: 10,
+                                            fontWeight: FontWeight.w700,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              );
+                            },
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+                if (schedule.routeStops.isNotEmpty) ...[
+                  const SizedBox(height: 18),
+                  AnimatedStaggerItem(
+                    index: 2,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const _SectionTitle('Route Timeline Stops'),
+                        const SizedBox(height: 8),
+                        BusPointsCard(
+                          points: schedule.routeStops
+                              .map((s) => <String, dynamic>{
+                                    'name': (s['station'] as Map<String, dynamic>?)?['name'] ??
+                                        s['landmark'] ??
+                                        'Stop',
+                                    'address': (s['station'] as Map<String, dynamic>?)?['address'] ??
+                                        s['landmark'] ??
+                                        '',
+                                    'offsetMinutes': s['offsetMinutes'] ?? 0,
+                                  })
+                              .toList(),
+                          baseTime: schedule.departureTime,
+                          dotColor: scheme.onSurface,
+                          emptyText: '',
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
                 const SizedBox(height: 18),
                 AnimatedStaggerItem(
                   index: 2,

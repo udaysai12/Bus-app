@@ -26,6 +26,8 @@ class BusScheduleModel {
     this.amenities = const [],
     this.boardingPoints = const [],
     this.droppingPoints = const [],
+    this.routeStops = const [],
+    this.photoManifest = const [],
     this.cancellationPolicy,
     this.passengerPolicy,
     this.luggagePolicy,
@@ -63,6 +65,8 @@ class BusScheduleModel {
   final List<String> amenities;
   final List<Map<String, dynamic>> boardingPoints;
   final List<Map<String, dynamic>> droppingPoints;
+  final List<Map<String, dynamic>> routeStops;
+  final List<Map<String, dynamic>> photoManifest;
   final String? cancellationPolicy;
   final String? passengerPolicy;
   final String? luggagePolicy;
@@ -114,9 +118,24 @@ class BusScheduleModel {
           .where((s) => s.isNotEmpty)
           .toList(),
       boardingPoints:
-          (route['boardingPoints'] as List<dynamic>? ?? const []).cast<Map<String, dynamic>>(),
+          (route['boardingPoints'] as List<dynamic>? ?? const []).whereType<Map<String, dynamic>>().toList(),
       droppingPoints:
-          (route['droppingPoints'] as List<dynamic>? ?? const []).cast<Map<String, dynamic>>(),
+          (route['droppingPoints'] as List<dynamic>? ?? const []).whereType<Map<String, dynamic>>().toList(),
+      routeStops:
+          (route['stops'] as List<dynamic>? ?? const []).whereType<Map<String, dynamic>>().toList(),
+      photoManifest: () {
+        final rawManifest = (bus['photoManifest'] as List<dynamic>? ?? const [])
+            .whereType<Map<String, dynamic>>()
+            .toList();
+        if (rawManifest.isNotEmpty) return rawManifest;
+        final rawImages = (bus['images'] as List<dynamic>? ?? const [])
+            .map((e) => e.toString())
+            .where((u) => u.isNotEmpty)
+            .toList();
+        return rawImages
+            .map((url) => <String, dynamic>{'url': url, 'category': 'COACH', 'isActual': true})
+            .toList();
+      }(),
       cancellationPolicy: bus['cancellationPolicy']?.toString(),
       passengerPolicy: bus['passengerPolicy']?.toString(),
       luggagePolicy: bus['luggagePolicy']?.toString(),

@@ -294,6 +294,13 @@ class _BookingDetailScreenState extends ConsumerState<BookingDetailScreen> {
     final allSeatsCancelled = seatMaps.isNotEmpty &&
         seatMaps.every((m) => m['status']?.toString().toUpperCase() == 'CANCELLED');
     final schedule = b['schedule'] as Map<String, dynamic>? ?? const {};
+    final bus = schedule['bus'] as Map<String, dynamic>? ?? const {};
+    final op = bus['operator'] as Map<String, dynamic>? ?? const {};
+    final busName = bus['name']?.toString() ?? '';
+    final busNumber = bus['busNumber']?.toString() ?? '';
+    final serviceNumber = bus['serviceNumber']?.toString() ?? '';
+    final busModel = bus['busModel']?.toString() ?? '';
+    final opName = op['name']?.toString() ?? '';
     final scheduleStatus = schedule['status']?.toString().toUpperCase() ?? '';
     final route = schedule['route'] as Map<String, dynamic>? ?? const {};
     final origin = (route['originCity'] as Map<String, dynamic>?)?['name'] ?? '';
@@ -380,6 +387,87 @@ class _BookingDetailScreenState extends ConsumerState<BookingDetailScreen> {
                               : AppColors.accentRed,
                     ),
                   ),
+                  if (busName.isNotEmpty ||
+                      busNumber.isNotEmpty ||
+                      serviceNumber.isNotEmpty ||
+                      opName.isNotEmpty) ...[
+                    const SizedBox(height: 12),
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.04),
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(
+                          color: Theme.of(context).colorScheme.outline.withValues(alpha: 0.7),
+                        ),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          if (opName.isNotEmpty || busName.isNotEmpty)
+                            Text(
+                              [
+                                if (opName.isNotEmpty) opName,
+                                if (busName.isNotEmpty) busName,
+                                if (busModel.isNotEmpty) busModel,
+                              ].join(' • '),
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w700,
+                                fontSize: 13.5,
+                              ),
+                            ),
+                          if (busNumber.isNotEmpty || serviceNumber.isNotEmpty) ...[
+                            const SizedBox(height: 8),
+                            Wrap(
+                              spacing: 8,
+                              runSpacing: 6,
+                              children: [
+                                if (busNumber.isNotEmpty)
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 10,
+                                      vertical: 4,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: AppColors.primaryCharcoal,
+                                      borderRadius: BorderRadius.circular(8),
+                                    ),
+                                    child: Text(
+                                      'Bus No: $busNumber',
+                                      style: const TextStyle(
+                                        color: Colors.white,
+                                        fontSize: 11.5,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                                  ),
+                                if (serviceNumber.isNotEmpty)
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 10,
+                                      vertical: 4,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: AppColors.accentRed.withValues(alpha: 0.12),
+                                      borderRadius: BorderRadius.circular(8),
+                                    ),
+                                    child: Text(
+                                      'Service No: $serviceNumber',
+                                      style: const TextStyle(
+                                        color: AppColors.accentRed,
+                                        fontSize: 11.5,
+                                        fontWeight: FontWeight.w800,
+                                      ),
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                  ],
                   const Divider(height: 20),
                   ...seatMaps.map((m) {
                     final seatMap = m['seat'];

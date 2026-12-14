@@ -121,6 +121,7 @@ pw.Widget buildTicketJourneyCard({
   required String operatorName,
   required String busName,
   required String busNumber,
+  String serviceNumber = '',
 }) {
   return pw.Container(
     padding: const pw.EdgeInsets.all(16),
@@ -211,7 +212,8 @@ pw.Widget buildTicketJourneyCard({
           [
             operatorName,
             busName,
-            if (busNumber.isNotEmpty) busNumber,
+            if (busNumber.isNotEmpty) 'Bus: $busNumber',
+            if (serviceNumber.isNotEmpty) 'Svc: $serviceNumber',
           ].join('  |  '),
           style: pw.TextStyle(
             color: TicketPdfTheme.charcoal,

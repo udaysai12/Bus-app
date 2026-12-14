@@ -7,6 +7,7 @@ import {
   BarChart3,
   CheckCircle2,
   RefreshCw,
+  Shield,
   Tag,
   Ticket,
   UserCheck,
@@ -26,12 +27,23 @@ import {
   ConductorFormValues,
   ConductorsSection,
 } from '@/components/operations/ConductorsSection';
+import {
+  AdminPanelRole,
+  RoleAccountFormValues,
+  RolesSection,
+} from '@/components/operations/RolesSection';
 import { ReportsSection } from '@/components/operations/ReportsSection';
 
-type OperationsTab = 'bookings' | 'offers' | 'users' | 'conductors' | 'reports';
+type OperationsTab = 'bookings' | 'offers' | 'users' | 'conductors' | 'roles' | 'reports';
 
 function parseTab(raw: string | null): OperationsTab {
-  if (raw === 'offers' || raw === 'users' || raw === 'conductors' || raw === 'reports') {
+  if (
+    raw === 'offers' ||
+    raw === 'users' ||
+    raw === 'conductors' ||
+    raw === 'roles' ||
+    raw === 'reports'
+  ) {
     return raw;
   }
   return 'bookings';
@@ -49,6 +61,7 @@ function OperationsContent() {
   const [coupons, setCoupons] = useState<Array<Record<string, unknown>>>([]);
   const [users, setUsers] = useState<Array<Record<string, unknown>>>([]);
   const [conductors, setConductors] = useState<Array<Record<string, unknown>>>([]);
+  const [roleAccounts, setRoleAccounts] = useState<Array<Record<string, unknown>>>([]);
   const [operators, setOperators] = useState<Array<Record<string, unknown>>>([]);
   const [routes, setRoutes] = useState<Array<Record<string, unknown>>>([]);
   const [reports, setReports] = useState<Record<string, unknown> | null>(null);
@@ -91,6 +104,24 @@ function OperationsContent() {
     password: string;
     staffCode: string;
   } | null>(null);
+  const [roleForm, setRoleForm] = useState<RoleAccountFormValues>({
+    fullName: '',
+    email: '',
+    phone: '',
+    password: '',
+    role: 'ADMIN',
+    department: 'Operations',
+    operatorId: '',
+  });
+  const [creatingRole, setCreatingRole] = useState(false);
+  const [updatingRoleId, setUpdatingRoleId] = useState<string | null>(null);
+  const [lastCreatedRoleCredentials, setLastCreatedRoleCredentials] = useState<{
+    fullName: string;
+    role: string;
+    department: string;
+    identifier: string;
+    password: string;
+  } | null>(null);
 
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
@@ -106,11 +137,12 @@ function OperationsContent() {
     setLoading(true);
     setLoadError('');
     try {
-      const [b, c, u, cond, ops, rts, r] = await Promise.all([
+      const [b, c, u, cond, rolesRes, ops, rts, r] = await Promise.all([
         apiClient.get('/admin/bookings', { params: pnr ? { pnr } : undefined }),
         apiClient.get('/admin/coupons'),
         apiClient.get('/admin/users'),
         apiClient.get('/admin/conductors'),
+        apiClient.get('/admin/roles'),
         apiClient.get('/admin/operators'),
         apiClient.get('/admin/routes'),
         apiClient.get('/admin/reports'),
@@ -120,9 +152,14 @@ function OperationsContent() {
       setCoupons(c.data.data);
       setUsers(u.data.data);
       setConductors(cond.data.data);
+      setRoleAccounts((rolesRes.data.data as Array<Record<string, unknown>>) ?? []);
       setOperators(opList);
       setRoutes((rts.data.data as Array<Record<string, unknown>>) ?? []);
       setConductorForm((prev) => ({
+        ...prev,
+        operatorId: prev.operatorId || String(opList[0]?.id ?? ''),
+      }));
+      setRoleForm((prev) => ({
         ...prev,
         operatorId: prev.operatorId || String(opList[0]?.id ?? ''),
       }));
@@ -333,6 +370,103 @@ function OperationsContent() {
     }
   };
 
+  const createRoleAccount = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setNotice(null);
+    setCreatingRole(true);
+    try {
+      const createdRes = await apiClient.post('/admin/roles', {
+        fullName: roleForm.fullName.trim(),
+        email: roleForm.email.trim() || undefined,
+        phone: roleForm.phone.trim() || undefined,
+        password: roleForm.password.trim(),
+        role: roleForm.role,
+        department: roleForm.department,
+        operatorId:
+          roleForm.role === 'OPERATOR_ADMIN' || roleForm.role === 'COUNTER_STAFF'
+            ? roleForm.operatorId || undefined
+            : undefined,
+      });
+      const created = createdRes.data?.data as Record<string, unknown> | undefined;
+      const adminUser = created?.adminUser as Record<string, unknown> | undefined;
+      setLastCreatedRoleCredentials({
+        fullName: roleForm.fullName.trim(),
+        role: String(created?.role ?? roleForm.role),
+        department: String(adminUser?.department ?? roleForm.department),
+        identifier: roleForm.email.trim() || roleForm.phone.trim(),
+        password: roleForm.password.trim(),
+      });
+      setRoleForm((prev) => ({
+        ...prev,
+        fullName: '',
+        email: '',
+        phone: '',
+        password: '',
+      }));
+      setNotice({ tone: 'success', text: 'Admin role login created successfully.' });
+      await load(pnrQuery);
+    } catch (err: unknown) {
+      const msg =
+        (err as { response?: { data?: { message?: string } } })?.response?.data
+          ?.message || 'Unable to create admin role account.';
+      setNotice({ tone: 'error', text: msg });
+    } finally {
+      setCreatingRole(false);
+    }
+  };
+
+  const changeRoleAccountRole = async (userId: string, nextRole: AdminPanelRole) => {
+    setNotice(null);
+    setUpdatingRoleId(userId);
+    try {
+      await apiClient.patch(`/admin/roles/${userId}`, { role: nextRole });
+      setNotice({ tone: 'success', text: `Panel role updated to ${nextRole}.` });
+      await load(pnrQuery);
+    } catch {
+      setNotice({ tone: 'error', text: 'Unable to update panel role.' });
+    } finally {
+      setUpdatingRoleId(null);
+    }
+  };
+
+  const toggleRoleActive = async (userId: string, nextActive: boolean) => {
+    setNotice(null);
+    setUpdatingRoleId(userId);
+    try {
+      await apiClient.patch(`/admin/roles/${userId}`, { isActive: nextActive });
+      setNotice({
+        tone: 'success',
+        text: nextActive ? 'Admin role login activated.' : 'Admin role login suspended.',
+      });
+      await load(pnrQuery);
+    } catch (err: unknown) {
+      const msg =
+        (err as { response?: { data?: { message?: string } } })?.response?.data
+          ?.message || 'Unable to update account status.';
+      setNotice({ tone: 'error', text: msg });
+    } finally {
+      setUpdatingRoleId(null);
+    }
+  };
+
+  const resetRolePassword = async (
+    userId: string,
+    newPassword: string
+  ): Promise<boolean> => {
+    setNotice(null);
+    setUpdatingRoleId(userId);
+    try {
+      await apiClient.patch(`/admin/roles/${userId}`, { password: newPassword });
+      setNotice({ tone: 'success', text: 'Admin role password updated.' });
+      return true;
+    } catch {
+      setNotice({ tone: 'error', text: 'Unable to reset password.' });
+      return false;
+    } finally {
+      setUpdatingRoleId(null);
+    }
+  };
+
   if (loading && bookings.length === 0 && !reports) {
     return <BusLoadingState message="Loading bookings, offers, users & reports..." />;
   }
@@ -385,6 +519,13 @@ function OperationsContent() {
       subtitle: 'Provision mobile credentials for bus conductors and manage trip access.',
       count: conductors.length,
       icon: UserCheck,
+    },
+    roles: {
+      badge: 'ROLE ACCESS CONTROL',
+      title: 'Admin Roles & Logins',
+      subtitle: 'Create Super Admin, Admin, Operator Manager & Counter Desk accounts for the admin console.',
+      count: roleAccounts.length,
+      icon: Shield,
     },
     reports: {
       badge: 'ANALYTICS',
@@ -497,6 +638,22 @@ function OperationsContent() {
             onCreate={createConductor}
             onToggleActive={toggleConductorActive}
             onResetPassword={resetConductorPassword}
+          />
+        )}
+
+        {activeTab === 'roles' && (
+          <RolesSection
+            roleAccounts={roleAccounts}
+            operators={operators}
+            form={roleForm}
+            creating={creatingRole}
+            updatingId={updatingRoleId}
+            lastCreatedCredentials={lastCreatedRoleCredentials}
+            onFormChange={setRoleForm}
+            onCreate={createRoleAccount}
+            onChangeRole={changeRoleAccountRole}
+            onToggleActive={toggleRoleActive}
+            onResetPassword={resetRolePassword}
           />
         )}
 

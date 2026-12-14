@@ -205,11 +205,58 @@ class BookingCardWidget extends StatelessWidget {
               ),
               const SizedBox(height: 10),
               Text(
-                '${op['name'] ?? 'LSD Travels'} • ${bus['name'] ?? 'Luxury Coach'}',
+                [
+                  op['name']?.toString() ?? 'LSD Travels',
+                  bus['name']?.toString() ?? 'Luxury Coach',
+                  if (bus['busModel'] != null && bus['busModel'].toString().isNotEmpty)
+                    bus['busModel'].toString(),
+                ].join(' • '),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: Theme.of(context).textTheme.bodyMedium?.copyWith(fontSize: 12.5),
               ),
+              if ((bus['busNumber']?.toString().isNotEmpty ?? false) ||
+                  (bus['serviceNumber']?.toString().isNotEmpty ?? false)) ...[
+                const SizedBox(height: 6),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 4,
+                  children: [
+                    if (bus['busNumber']?.toString().isNotEmpty ?? false)
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                        decoration: BoxDecoration(
+                          color: scheme.onSurface.withValues(alpha: 0.08),
+                          borderRadius: BorderRadius.circular(7),
+                        ),
+                        child: Text(
+                          'Bus: ${bus['busNumber']}',
+                          style: TextStyle(
+                            color: scheme.onSurface,
+                            fontSize: 11,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                    if (bus['serviceNumber']?.toString().isNotEmpty ?? false)
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                        decoration: BoxDecoration(
+                          color: AppColors.accentRed.withValues(alpha: 0.1),
+                          borderRadius: BorderRadius.circular(7),
+                        ),
+                        child: Text(
+                          'Svc: ${bus['serviceNumber']}',
+                          style: const TextStyle(
+                            color: AppColors.accentRed,
+                            fontSize: 11,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ],
               const Padding(
                 padding: EdgeInsets.symmetric(vertical: 12),
                 child: Divider(height: 1),

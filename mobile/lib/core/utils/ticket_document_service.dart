@@ -64,6 +64,7 @@ abstract final class TicketDocumentService {
               operatorName: op['name']?.toString() ?? 'LSD Travels',
               busName: bus['name']?.toString() ?? 'Luxury Coach',
               busNumber: bus['busNumber']?.toString() ?? '',
+              serviceNumber: bus['serviceNumber']?.toString() ?? '',
             ),
             pw.SizedBox(height: 14),
             buildTicketPointsRow(boarding: boardingMap, dropping: droppingMap),

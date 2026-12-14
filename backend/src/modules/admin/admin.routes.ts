@@ -116,6 +116,15 @@ router.get('/routes', async (_req: Request, res: Response, next: NextFunction) =
   }
 });
 
+router.get('/cities', async (_req: Request, res: Response, next: NextFunction) => {
+  try {
+    const data = await prisma.city.findMany({ orderBy: { name: 'asc' } });
+    sendSuccess(res, data, 'Cities retrieved');
+  } catch (err) {
+    next(err);
+  }
+});
+
 router.get('/stations', async (_req: Request, res: Response, next: NextFunction) => {
   try {
     const data = await prisma.busStation.findMany({
@@ -145,6 +154,66 @@ router.post('/routes', async (req: Request, res: Response, next: NextFunction) =
     next(err);
   }
 });
+
+router.post(
+  '/routes/:routeId/boarding-points',
+  async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const data = await adminService.addBoardingPoint(
+        String(req.params.routeId),
+        req.body
+      );
+      sendSuccess(res, data, 'Boarding point added', 201);
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+router.delete(
+  '/routes/:routeId/boarding-points/:pointId',
+  async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const data = await adminService.deleteBoardingPoint(
+        String(req.params.routeId),
+        String(req.params.pointId)
+      );
+      sendSuccess(res, data, 'Boarding point deleted');
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+router.post(
+  '/routes/:routeId/dropping-points',
+  async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const data = await adminService.addDroppingPoint(
+        String(req.params.routeId),
+        req.body
+      );
+      sendSuccess(res, data, 'Dropping point added', 201);
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+router.delete(
+  '/routes/:routeId/dropping-points/:pointId',
+  async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const data = await adminService.deleteDroppingPoint(
+        String(req.params.routeId),
+        String(req.params.pointId)
+      );
+      sendSuccess(res, data, 'Dropping point deleted');
+    } catch (err) {
+      next(err);
+    }
+  }
+);
 
 router.get('/schedules', async (req: Request, res: Response, next: NextFunction) => {
   try {
@@ -265,11 +334,12 @@ router.post('/schedules/:scheduleId/replace-bus', async (req: Request, res: Resp
 
 router.patch('/buses/:busId/photos', async (req: Request, res: Response, next: NextFunction) => {
   try {
+    const busId = String(req.params.busId);
     const data = await adminService.updateBusPhotoManifest(
-      String(req.params.busId),
+      busId,
       Array.isArray(req.body.photos) ? req.body.photos : []
     );
-    await Promise.all([redisCache.delByPrefix('bus:'), redisCache.delByPrefix('search:')]);
+    await adminService.invalidateFleetCaches(busId);
     sendSuccess(res, data, 'Bus photo gallery updated');
   } catch (err) {
     next(err);
@@ -653,6 +723,37 @@ router.patch('/conductors/:userId', async (req: Request, res: Response, next: Ne
       req.user!.sub
     );
     sendSuccess(res, data, 'Conductor account updated');
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.get('/roles', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const data = await adminService.listAdminRoleAccounts(getScopedOperatorId(req.user));
+    sendSuccess(res, data, 'Admin role accounts retrieved');
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.post('/roles', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const data = await adminService.createAdminRoleAccount(req.body, req.user!.sub);
+    sendSuccess(res, data, 'Admin panel role login created', 201);
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.patch('/roles/:userId', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const data = await adminService.updateAdminRoleAccount(
+      String(req.params.userId),
+      req.body,
+      req.user!.sub
+    );
+    sendSuccess(res, data, 'Admin panel role account updated');
   } catch (err) {
     next(err);
   }

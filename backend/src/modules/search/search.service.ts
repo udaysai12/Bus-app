@@ -91,6 +91,7 @@ export async function searchBuses(query: Record<string, unknown>) {
         include: {
           originCity: true,
           destinationCity: true,
+          stops: { include: { station: true }, orderBy: { stopOrder: 'asc' } },
           boardingPoints: { orderBy: { offsetMinutes: 'asc' } },
           droppingPoints: { orderBy: { offsetMinutes: 'asc' } },
         },

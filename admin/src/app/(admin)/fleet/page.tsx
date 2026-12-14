@@ -9,6 +9,7 @@ import { CoachFormCard } from '@/components/fleet/CoachFormCard';
 import { ActiveCoachesTable } from '@/components/fleet/ActiveCoachesTable';
 import { ScheduleFormCard } from '@/components/fleet/ScheduleFormCard';
 import { SchedulesTable } from '@/components/fleet/SchedulesTable';
+import { RouteTimelineManager } from '@/components/fleet/RouteTimelineManager';
 import { QuickCreateCrewModal } from '@/components/fleet/QuickCreateCrewModal';
 import {
   AMENITY_PRESETS,
@@ -75,6 +76,8 @@ export default function FleetPage() {
   const [layouts, setLayouts] = useState<Array<Record<string, unknown>>>([]);
   const [operators, setOperators] = useState<Array<Record<string, unknown>>>([]);
   const [routes, setRoutes] = useState<Array<Record<string, unknown>>>([]);
+  const [cities, setCities] = useState<Array<Record<string, unknown>>>([]);
+  const [stations, setStations] = useState<Array<Record<string, unknown>>>([]);
   const [conductors, setConductors] = useState<Array<Record<string, unknown>>>([]);
   const [drivers, setDrivers] = useState<Array<Record<string, unknown>>>([]);
   const [assigningScheduleId, setAssigningScheduleId] = useState<string | null>(null);
@@ -108,6 +111,8 @@ export default function FleetPage() {
         layouts?: Array<Record<string, unknown>>;
         operators?: Array<Record<string, unknown>>;
         routes?: Array<Record<string, unknown>>;
+        cities?: Array<Record<string, unknown>>;
+        stations?: Array<Record<string, unknown>>;
         conductors?: Array<Record<string, unknown>>;
         drivers?: Array<Record<string, unknown>>;
       };
@@ -123,6 +128,8 @@ export default function FleetPage() {
       setLayouts(layoutList);
       setOperators(opList);
       setRoutes(routeList);
+      setCities(boot.cities ?? []);
+      setStations(boot.stations ?? []);
       setConductors(condList.filter((c) => c.isActive !== false));
       setDrivers(drvList.filter((d) => d.isActive !== false));
 
@@ -378,6 +385,124 @@ export default function FleetPage() {
     }
   };
 
+  const [routeBusy, setRouteBusy] = useState(false);
+
+  const handleCreateRoute = async (payload: {
+    originCityId: string;
+    destinationCityId: string;
+    distanceKm: number;
+    durationMinutes: number;
+  }): Promise<string | null> => {
+    setNotice(null);
+    setRouteBusy(true);
+    try {
+      const res = await apiClient.post('/admin/routes', payload);
+      setNotice({ tone: 'success', text: 'Route created successfully.' });
+      await loadAll(false);
+      return res.data?.data?.id ? String(res.data.data.id) : null;
+    } catch {
+      setNotice({ tone: 'error', text: 'Failed to create route.' });
+      return null;
+    } finally {
+      setRouteBusy(false);
+    }
+  };
+
+  const handleAddBoardingPoint = async (
+    routeId: string,
+    payload: {
+      name: string;
+      address: string;
+      landmark?: string;
+      offsetMinutes: number;
+      reportingMinutes: number;
+    }
+  ) => {
+    setNotice(null);
+    setRouteBusy(true);
+    try {
+      await apiClient.post(`/admin/routes/${routeId}/boarding-points`, payload);
+      setNotice({ tone: 'success', text: 'Boarding point added to route.' });
+      await loadAll(false);
+    } catch {
+      setNotice({ tone: 'error', text: 'Failed to add boarding point.' });
+    } finally {
+      setRouteBusy(false);
+    }
+  };
+
+  const handleDeleteBoardingPoint = async (routeId: string, pointId: string) => {
+    setNotice(null);
+    setRouteBusy(true);
+    try {
+      await apiClient.delete(`/admin/routes/${routeId}/boarding-points/${pointId}`);
+      setNotice({ tone: 'success', text: 'Boarding point removed.' });
+      await loadAll(false);
+    } catch {
+      setNotice({ tone: 'error', text: 'Failed to delete boarding point.' });
+    } finally {
+      setRouteBusy(false);
+    }
+  };
+
+  const handleAddDroppingPoint = async (
+    routeId: string,
+    payload: {
+      name: string;
+      address: string;
+      landmark?: string;
+      offsetMinutes: number;
+    }
+  ) => {
+    setNotice(null);
+    setRouteBusy(true);
+    try {
+      await apiClient.post(`/admin/routes/${routeId}/dropping-points`, payload);
+      setNotice({ tone: 'success', text: 'Dropping point added to route.' });
+      await loadAll(false);
+    } catch {
+      setNotice({ tone: 'error', text: 'Failed to add dropping point.' });
+    } finally {
+      setRouteBusy(false);
+    }
+  };
+
+  const handleDeleteDroppingPoint = async (routeId: string, pointId: string) => {
+    setNotice(null);
+    setRouteBusy(true);
+    try {
+      await apiClient.delete(`/admin/routes/${routeId}/dropping-points/${pointId}`);
+      setNotice({ tone: 'success', text: 'Dropping point removed.' });
+      await loadAll(false);
+    } catch {
+      setNotice({ tone: 'error', text: 'Failed to delete dropping point.' });
+    } finally {
+      setRouteBusy(false);
+    }
+  };
+
+  const handleSaveStopsTimeline = async (
+    routeId: string,
+    stops: Array<{
+      stationId: string;
+      stopOrder: number;
+      offsetMinutes: number;
+      landmark?: string;
+    }>
+  ) => {
+    setNotice(null);
+    setRouteBusy(true);
+    try {
+      await apiClient.put(`/admin/routes/${routeId}/stops`, { stops });
+      setNotice({ tone: 'success', text: 'Route stop timeline saved.' });
+      await loadAll(false);
+    } catch {
+      setNotice({ tone: 'error', text: 'Failed to save route timeline.' });
+    } finally {
+      setRouteBusy(false);
+    }
+  };
+
   if (loading && buses.length === 0 && schedules.length === 0) {
     return <BusLoadingState message="Loading coaches, layouts & schedules..." />;
   }
@@ -425,6 +550,17 @@ export default function FleetPage() {
                 }`}
               >
                 Schedules ({schedules.length})
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveTab('routes')}
+                className={`cursor-pointer rounded-full border-0 px-3.5 py-1.5 text-xs font-semibold transition ${
+                  activeTab === 'routes'
+                    ? 'bg-[#24272B] text-white'
+                    : 'bg-transparent text-[#555A60] hover:text-[#24272B]'
+                }`}
+              >
+                Routes &amp; Points ({routes.length})
               </button>
               <button
                 type="button"
@@ -532,6 +668,19 @@ export default function FleetPage() {
               onOpenQuickAddCrew={(role) => setQuickCrewRole(role)}
             />
           </>
+        ) : activeTab === 'routes' ? (
+          <RouteTimelineManager
+            routes={routes}
+            cities={cities}
+            stations={stations}
+            busy={routeBusy}
+            onCreateRoute={handleCreateRoute}
+            onAddBoardingPoint={handleAddBoardingPoint}
+            onDeleteBoardingPoint={handleDeleteBoardingPoint}
+            onAddDroppingPoint={handleAddDroppingPoint}
+            onDeleteDroppingPoint={handleDeleteDroppingPoint}
+            onSaveStopsTimeline={handleSaveStopsTimeline}
+          />
         ) : (
           <SchedulesTable
             schedules={schedules}

@@ -10,6 +10,8 @@ import {
   Lock,
   Navigation,
   RefreshCw,
+  Trash2,
+  Upload,
 } from 'lucide-react';
 import { apiClient } from '@/lib/apiClient';
 import { BusLoadingState, ErrorStateCard } from '@/components/ui/AppStateViews';
@@ -50,9 +52,10 @@ export default function DesignerControlPage() {
 
   // Bus photos
   const [photoBusId, setPhotoBusId] = useState('');
-  const [photoCategory, setPhotoCategory] = useState<'FRONT' | 'SIDE' | 'REAR' | 'INTERIOR' | 'BERTH' | 'WASHROOM'>('EXTERIOR' as 'FRONT');
+  const [photoCategory, setPhotoCategory] = useState<'FRONT' | 'SIDE' | 'REAR' | 'INTERIOR' | 'BERTH' | 'WASHROOM'>('FRONT');
   const [photoUrl, setPhotoUrl] = useState('');
   const [photoIsActual, setPhotoIsActual] = useState(true);
+  const [uploadingPhoto, setUploadingPhoto] = useState(false);
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -184,26 +187,85 @@ export default function DesignerControlPage() {
     await loadAll();
   };
 
+  const selectedPhotoBus = buses.find((b) => String(b.id) === photoBusId);
+  const selectedBusPhotos = Array.isArray(selectedPhotoBus?.photoManifest)
+    ? (selectedPhotoBus.photoManifest as Array<Record<string, unknown>>)
+    : [];
+
   const savePhoto = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!photoBusId || !photoUrl.trim()) return;
-    const bus = buses.find((b) => String(b.id) === photoBusId);
-    const existing = Array.isArray(bus?.photoManifest)
-      ? (bus.photoManifest as Array<Record<string, unknown>>)
-      : [];
-    await apiClient.patch(`/admin/buses/${photoBusId}/photos`, {
-      photos: [
-        ...existing,
-        {
-          category: photoCategory,
-          url: photoUrl.trim(),
-          isActual: photoIsActual,
-        },
-      ],
-    });
-    setPhotoUrl('');
-    setNotice('Verified bus gallery photo added.');
-    await loadAll();
+    setUploadingPhoto(true);
+    try {
+      await apiClient.patch(`/admin/buses/${photoBusId}/photos`, {
+        photos: [
+          ...selectedBusPhotos,
+          {
+            category: photoCategory,
+            url: photoUrl.trim(),
+            isActual: photoIsActual,
+          },
+        ],
+      });
+      setPhotoUrl('');
+      setNotice('Verified bus gallery photo added.');
+      await loadAll();
+    } finally {
+      setUploadingPhoto(false);
+    }
+  };
+
+  const handlePhotoFileUpload = async (file: File | undefined) => {
+    if (!file || !photoBusId) return;
+    setUploadingPhoto(true);
+    try {
+      const base64 = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => {
+          const raw = String(reader.result ?? '');
+          const idx = raw.indexOf(',');
+          resolve(idx >= 0 ? raw.slice(idx + 1) : raw);
+        };
+        reader.onerror = () => reject(new Error('Failed to read image file'));
+        reader.readAsDataURL(file);
+      });
+      const uploadRes = await apiClient.post('/admin/assets/upload', {
+        filename: file.name,
+        base64,
+        contentType: file.type || 'image/jpeg',
+      });
+      const uploadedUrl = uploadRes.data?.data?.url as string | undefined;
+      if (!uploadedUrl) throw new Error('No image URL returned');
+      await apiClient.patch(`/admin/buses/${photoBusId}/photos`, {
+        photos: [
+          ...selectedBusPhotos,
+          {
+            category: photoCategory,
+            url: uploadedUrl,
+            isActual: photoIsActual,
+          },
+        ],
+      });
+      setNotice('Uploaded photo to cloud gallery & saved to coach.');
+      await loadAll();
+    } catch {
+      setNotice('Photo upload failed — paste a direct https:// image URL or check Cloudinary config.');
+    } finally {
+      setUploadingPhoto(false);
+    }
+  };
+
+  const removeBusPhoto = async (indexToRemove: number) => {
+    if (!photoBusId) return;
+    setUploadingPhoto(true);
+    try {
+      const next = selectedBusPhotos.filter((_, idx) => idx !== indexToRemove);
+      await apiClient.patch(`/admin/buses/${photoBusId}/photos`, { photos: next });
+      setNotice('Photo removed from coach gallery.');
+      await loadAll();
+    } finally {
+      setUploadingPhoto(false);
+    }
   };
 
   return (
@@ -410,55 +472,122 @@ export default function DesignerControlPage() {
           </div>
         </div>
       ) : tab === 'photos' ? (
-        <form
-          onSubmit={savePhoto}
-          className="space-y-4 rounded-2xl border border-[#E1E4E7] bg-white p-5"
-        >
-          <CustomSelect
-            label="Select Bus Coach"
-            value={photoBusId}
-            onChange={setPhotoBusId}
-            options={buses.map((b) => ({
-              value: String(b.id),
-              label: `${String(b.name)} (${String(b.busNumber)})`,
-            }))}
-          />
-          <div className="grid gap-3 sm:grid-cols-3">
-            <select
-              value={photoCategory}
-              onChange={(e) => setPhotoCategory(e.target.value as 'FRONT')}
-              className="rounded-xl border border-[#E1E4E7] px-3 py-2.5 text-sm"
-            >
-              <option value="FRONT">Front Exterior</option>
-              <option value="SIDE">Side View</option>
-              <option value="REAR">Rear View</option>
-              <option value="INTERIOR">Interior Aisle</option>
-              <option value="BERTH">Sleeper Berth</option>
-              <option value="WASHROOM">Washroom</option>
-            </select>
-            <input
-              required
-              value={photoUrl}
-              onChange={(e) => setPhotoUrl(e.target.value)}
-              placeholder="Verified Image URL (https://...)"
-              className="rounded-xl border border-[#E1E4E7] px-3 py-2.5 text-sm sm:col-span-2"
-            />
-          </div>
-          <label className="flex items-center gap-2 text-xs font-semibold text-[#555A60]">
-            <input
-              type="checkbox"
-              checked={photoIsActual}
-              onChange={(e) => setPhotoIsActual(e.target.checked)}
-            />
-            <span>Mark as Actual Verified Coach Photo (vs. model representative image)</span>
-          </label>
-          <button
-            type="submit"
-            className="cursor-pointer rounded-xl bg-[#C62835] px-5 py-2.5 text-xs font-bold text-white"
+        <div className="space-y-6">
+          <form
+            onSubmit={savePhoto}
+            className="space-y-4 rounded-2xl border border-[#E1E4E7] bg-white p-5"
           >
-            Save Photo to Gallery
-          </button>
-        </form>
+            <CustomSelect
+              label="Select Bus Coach"
+              searchable
+              value={photoBusId}
+              onChange={setPhotoBusId}
+              options={buses.map((b) => ({
+                value: String(b.id),
+                label: `${String(b.name)} (${String(b.busNumber)})`,
+              }))}
+            />
+            <div className="grid gap-3 sm:grid-cols-3">
+              <select
+                value={photoCategory}
+                onChange={(e) => setPhotoCategory(e.target.value as 'FRONT')}
+                className="rounded-xl border border-[#E1E4E7] px-3 py-2.5 text-sm"
+              >
+                <option value="FRONT">Front Exterior</option>
+                <option value="SIDE">Side View</option>
+                <option value="REAR">Rear View</option>
+                <option value="INTERIOR">Interior Aisle</option>
+                <option value="BERTH">Sleeper Berth</option>
+                <option value="WASHROOM">Washroom</option>
+              </select>
+              <input
+                value={photoUrl}
+                onChange={(e) => setPhotoUrl(e.target.value)}
+                placeholder="Paste image URL (https://...) or upload a file below"
+                className="rounded-xl border border-[#E1E4E7] px-3 py-2.5 text-sm sm:col-span-2"
+              />
+            </div>
+            <label className="flex items-center gap-2 text-xs font-semibold text-[#555A60]">
+              <input
+                type="checkbox"
+                checked={photoIsActual}
+                onChange={(e) => setPhotoIsActual(e.target.checked)}
+              />
+              <span>Mark as Actual Verified Coach Photo (vs. model representative image)</span>
+            </label>
+            <div className="flex flex-wrap items-center gap-3">
+              <button
+                type="submit"
+                disabled={uploadingPhoto || !photoUrl.trim()}
+                className="cursor-pointer rounded-xl border-0 bg-[#C62835] px-5 py-2.5 text-xs font-bold text-white disabled:opacity-50"
+              >
+                {uploadingPhoto ? 'Saving...' : 'Add Photo by URL'}
+              </button>
+              <label className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-[#24272B] bg-[#24272B] px-4 py-2.5 text-xs font-bold text-white transition hover:bg-[#3A3E44]">
+                <Upload size={14} />
+                <span>{uploadingPhoto ? 'Uploading...' : 'Upload Image File'}</span>
+                <input
+                  type="file"
+                  accept="image/*"
+                  className="hidden"
+                  disabled={uploadingPhoto}
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    void handlePhotoFileUpload(file);
+                    e.target.value = '';
+                  }}
+                />
+              </label>
+            </div>
+          </form>
+
+          <div className="rounded-2xl border border-[#E1E4E7] bg-white p-5">
+            <h3 className="m-0 mb-3 text-sm font-extrabold text-[#24272B]">
+              Uploaded Gallery ({selectedBusPhotos.length})
+            </h3>
+            {selectedBusPhotos.length === 0 ? (
+              <div className="text-xs text-[#737980]">
+                No photos uploaded for this coach yet.
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 md:grid-cols-3">
+                {selectedBusPhotos.map((p, idx) => (
+                  <div
+                    key={`${String(p.url)}-${idx}`}
+                    className="overflow-hidden rounded-xl border border-[#E1E4E7] bg-[#F8F9FA]"
+                  >
+                    <img
+                      src={String(p.url)}
+                      alt={String(p.category ?? 'Coach photo')}
+                      className="h-36 w-full object-cover"
+                    />
+                    <div className="flex items-center justify-between gap-2 p-2.5 text-xs">
+                      <div className="flex items-center gap-1.5">
+                        <span className="rounded bg-[#24272B] px-2 py-0.5 text-[10px] font-bold text-white">
+                          {String(p.category ?? 'PHOTO')}
+                        </span>
+                        {p.isActual ? (
+                          <span className="rounded bg-[#23865B]/15 px-2 py-0.5 text-[10px] font-bold text-[#23865B]">
+                            ACTUAL
+                          </span>
+                        ) : null}
+                      </div>
+                      <button
+                        type="button"
+                        disabled={uploadingPhoto}
+                        onClick={() => void removeBusPhoto(idx)}
+                        className="cursor-pointer rounded-lg border border-[#E1E4E7] bg-white p-1 text-[#737980] hover:text-[#D84040]"
+                        title="Remove photo"
+                      >
+                        <Trash2 size={13} />
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
       ) : (
         <div className="grid gap-6 lg:grid-cols-2">
           <div className="space-y-3 rounded-2xl border border-[#E1E4E7] bg-white p-5">

@@ -1032,6 +1032,249 @@ function cleanOptionalText(val: unknown): string | null | undefined {
   return s.length > 0 ? s : null;
 }
 
+const ADMIN_PANEL_ROLES: UserRole[] = [
+  UserRole.SUPER_ADMIN,
+  UserRole.ADMIN,
+  UserRole.OPERATOR_ADMIN,
+  UserRole.COUNTER_STAFF,
+];
+
+export async function listAdminRoleAccounts(operatorId?: string | null) {
+  return prisma.user.findMany({
+    where: {
+      role: { in: ADMIN_PANEL_ROLES },
+      deletedAt: null,
+      ...(operatorId ? { operatorId } : {}),
+    },
+    select: {
+      id: true,
+      email: true,
+      phone: true,
+      role: true,
+      operatorId: true,
+      isActive: true,
+      isVerified: true,
+      createdAt: true,
+      profile: { select: { fullName: true } },
+      adminUser: { select: { id: true, department: true } },
+      staffProfile: {
+        select: {
+          staffCode: true,
+          designation: true,
+          operator: { select: { id: true, name: true } },
+        },
+      },
+    },
+    orderBy: { createdAt: 'desc' },
+  });
+}
+
+export async function createAdminRoleAccount(
+  input: {
+    fullName: string;
+    email?: string;
+    phone?: string;
+    password: string;
+    role: 'SUPER_ADMIN' | 'ADMIN' | 'OPERATOR_ADMIN' | 'COUNTER_STAFF';
+    department?: string;
+    operatorId?: string;
+  },
+  adminSub: string
+) {
+  const fullName = String(input.fullName ?? '').trim();
+  if (fullName.length < 2) {
+    throw new BadRequestError('Full name is required');
+  }
+  const cleanEmail = input.email?.trim().toLowerCase() || undefined;
+  const cleanPhone = input.phone?.trim() || undefined;
+  if (!cleanEmail && !cleanPhone) {
+    throw new BadRequestError('Provide an email or mobile number for login');
+  }
+  if (!input.password || input.password.trim().length < 6) {
+    throw new BadRequestError('Password must be at least 6 characters');
+  }
+  const targetRole = UserRole[input.role];
+  if (!targetRole || !ADMIN_PANEL_ROLES.includes(targetRole)) {
+    throw new BadRequestError('Invalid admin panel role');
+  }
+
+  if (cleanEmail) {
+    const existingEmail = await prisma.user.findUnique({ where: { email: cleanEmail } });
+    if (existingEmail && !existingEmail.deletedAt) {
+      throw new ConflictError('An account with this email already exists');
+    }
+  }
+  if (cleanPhone) {
+    const existingPhone = await prisma.user.findUnique({ where: { phone: cleanPhone } });
+    if (existingPhone && !existingPhone.deletedAt) {
+      throw new ConflictError('An account with this phone number already exists');
+    }
+  }
+
+  const department =
+    input.department?.trim() ||
+    (targetRole === UserRole.COUNTER_STAFF
+      ? 'Counter Desk'
+      : targetRole === UserRole.OPERATOR_ADMIN
+        ? 'Fleet & Operator'
+        : 'Operations');
+
+  let resolvedOperatorId: string | null = input.operatorId?.trim() || null;
+  if (
+    !resolvedOperatorId &&
+    (targetRole === UserRole.OPERATOR_ADMIN || targetRole === UserRole.COUNTER_STAFF)
+  ) {
+    const firstOp = await prisma.busOperator.findFirst({ select: { id: true } });
+    resolvedOperatorId = firstOp?.id ?? null;
+  }
+
+  const passwordHash = await bcrypt.hash(input.password.trim(), 10);
+
+  const created = await prisma.$transaction(async (tx) => {
+    const user = await tx.user.create({
+      data: {
+        email: cleanEmail,
+        phone: cleanPhone,
+        passwordHash,
+        role: targetRole,
+        operatorId: resolvedOperatorId,
+        isVerified: true,
+        isActive: true,
+        profile: { create: { fullName } },
+        adminUser: { create: { department } },
+        ...(resolvedOperatorId && targetRole === UserRole.COUNTER_STAFF
+          ? {
+              staffProfile: {
+                create: {
+                  operatorId: resolvedOperatorId,
+                  staffCode: `CTR-${Date.now().toString().slice(-6)}`,
+                  designation: 'COUNTER_STAFF',
+                },
+              },
+            }
+          : {}),
+      },
+      select: {
+        id: true,
+        email: true,
+        phone: true,
+        role: true,
+        operatorId: true,
+        isActive: true,
+        isVerified: true,
+        createdAt: true,
+        profile: { select: { fullName: true } },
+        adminUser: { select: { id: true, department: true } },
+        staffProfile: {
+          select: {
+            staffCode: true,
+            designation: true,
+            operator: { select: { id: true, name: true } },
+          },
+        },
+      },
+    });
+    return user;
+  });
+
+  const adminId = await resolveAdminId(adminSub);
+  if (adminId) {
+    await logAdminAction(adminId, 'CREATE_ADMIN_ROLE', 'User', created.id, {
+      role: targetRole,
+      department,
+    });
+  }
+  await redisCache.delByPrefix('admin:sidebar_counts:');
+  return created;
+}
+
+export async function updateAdminRoleAccount(
+  userId: string,
+  input: {
+    role?: 'SUPER_ADMIN' | 'ADMIN' | 'OPERATOR_ADMIN' | 'COUNTER_STAFF';
+    department?: string;
+    operatorId?: string | null;
+    isActive?: boolean;
+    password?: string;
+  },
+  adminSub: string
+) {
+  const existing = await prisma.user.findFirst({
+    where: { id: userId, deletedAt: null },
+  });
+  if (!existing) throw new NotFoundError('Role account not found');
+  if (userId === adminSub && input.isActive === false) {
+    throw new BadRequestError('Cannot deactivate your own active admin account');
+  }
+
+  let nextRole: UserRole | undefined;
+  if (input.role) {
+    const candidate = UserRole[input.role];
+    if (!candidate || !ADMIN_PANEL_ROLES.includes(candidate)) {
+      throw new BadRequestError('Invalid admin panel role');
+    }
+    nextRole = candidate;
+  }
+
+  const passwordHash =
+    input.password && input.password.trim().length >= 6
+      ? await bcrypt.hash(input.password.trim(), 10)
+      : undefined;
+
+  const updated = await prisma.$transaction(async (tx) => {
+    await tx.user.update({
+      where: { id: userId },
+      data: {
+        ...(nextRole ? { role: nextRole } : {}),
+        ...(input.operatorId !== undefined ? { operatorId: input.operatorId || null } : {}),
+        ...(input.isActive !== undefined ? { isActive: Boolean(input.isActive) } : {}),
+        ...(passwordHash ? { passwordHash } : {}),
+      },
+    });
+
+    if (input.department?.trim()) {
+      await tx.adminUser.upsert({
+        where: { userId },
+        update: { department: input.department.trim() },
+        create: { userId, department: input.department.trim() },
+      });
+    }
+
+    return tx.user.findUniqueOrThrow({
+      where: { id: userId },
+      select: {
+        id: true,
+        email: true,
+        phone: true,
+        role: true,
+        operatorId: true,
+        isActive: true,
+        isVerified: true,
+        createdAt: true,
+        profile: { select: { fullName: true } },
+        adminUser: { select: { id: true, department: true } },
+        staffProfile: {
+          select: {
+            staffCode: true,
+            designation: true,
+            operator: { select: { id: true, name: true } },
+          },
+        },
+      },
+    });
+  });
+
+  const adminId = await resolveAdminId(adminSub);
+  if (adminId) {
+    await logAdminAction(adminId, 'UPDATE_ADMIN_ROLE', 'User', userId, {
+      role: updated.role,
+      isActive: updated.isActive,
+    });
+  }
+  await redisCache.delByPrefix('admin:sidebar_counts:');
+  return updated;
+}
+
 export async function getSidebarCounts(operatorId?: string | null) {
   const cacheKey = `admin:sidebar_counts:${operatorId ?? 'all'}`;
   const cached = await redisCache.getJson<{
@@ -1039,11 +1282,12 @@ export async function getSidebarCounts(operatorId?: string | null) {
     offers: number;
     users: number;
     conductors: number;
+    roles: number;
     reports: number;
   }>(cacheKey);
   if (cached) return cached;
 
-  const [bookings, offers, users, conductors, reports] = await Promise.all([
+  const [bookings, offers, users, conductors, roles, reports] = await Promise.all([
     prisma.booking.count(
       operatorId ? { where: { schedule: { bus: { operatorId } } } } : undefined
     ),
@@ -1052,10 +1296,17 @@ export async function getSidebarCounts(operatorId?: string | null) {
     }),
     prisma.user.count({ where: { deletedAt: null } }),
     prisma.user.count({ where: { deletedAt: null, role: UserRole.CONDUCTOR } }),
+    prisma.user.count({
+      where: {
+        deletedAt: null,
+        role: { in: ADMIN_PANEL_ROLES },
+        ...(operatorId ? { operatorId } : {}),
+      },
+    }),
     prisma.busOperator.count(),
   ]);
 
-  const counts = { bookings, offers, users, conductors, reports };
+  const counts = { bookings, offers, users, conductors, roles, reports };
   await redisCache.setJson(cacheKey, counts, 20);
   return counts;
 }
@@ -1156,19 +1407,112 @@ export async function getFleetBootstrap(operatorId?: string | null) {
     }),
   ]);
 
-  const [routes, conductors, drivers] = await Promise.all([
+  const [routes, conductors, drivers, cities, stations] = await Promise.all([
     prisma.busRoute.findMany({
       include: {
         originCity: { select: { id: true, name: true } },
         destinationCity: { select: { id: true, name: true } },
+        boardingPoints: { orderBy: { offsetMinutes: 'asc' } },
+        droppingPoints: { orderBy: { offsetMinutes: 'asc' } },
+        stops: { include: { station: true }, orderBy: { stopOrder: 'asc' } },
       },
       orderBy: { createdAt: 'desc' },
     }),
     listConductors(),
     listStaffByRole('DRIVER', operatorId),
+    prisma.city.findMany({
+      select: { id: true, name: true, state: true, code: true },
+      orderBy: { name: 'asc' },
+    }),
+    prisma.busStation.findMany({
+      select: { id: true, cityId: true, name: true, address: true, landmark: true },
+      orderBy: { name: 'asc' },
+    }),
   ]);
 
-  return { buses, schedules, layouts, operators, routes, conductors, drivers };
+  return { buses, schedules, layouts, operators, routes, conductors, drivers, cities, stations };
+}
+
+export async function addBoardingPoint(
+  routeId: string,
+  input: {
+    name: string;
+    address: string;
+    landmark?: string;
+    offsetMinutes?: number;
+    reportingMinutes?: number;
+    stationId?: string;
+  }
+) {
+  const route = await prisma.busRoute.findUnique({ where: { id: routeId } });
+  if (!route) throw new NotFoundError('Bus route not found');
+  const created = await prisma.boardingPoint.create({
+    data: {
+      routeId,
+      stationId: input.stationId || null,
+      name: String(input.name).trim(),
+      address: String(input.address).trim(),
+      landmark: cleanOptionalText(input.landmark) ?? null,
+      offsetMinutes: Number(input.offsetMinutes ?? 0) || 0,
+      reportingMinutes: Number(input.reportingMinutes ?? 15) || 15,
+    },
+  });
+  await Promise.all([
+    redisCache.delByPrefix('locations:'),
+    redisCache.delByPrefix('search:'),
+    redisCache.delByPrefix('schedule:'),
+  ]);
+  return created;
+}
+
+export async function deleteBoardingPoint(routeId: string, pointId: string) {
+  await prisma.boardingPoint.deleteMany({ where: { id: pointId, routeId } });
+  await Promise.all([
+    redisCache.delByPrefix('locations:'),
+    redisCache.delByPrefix('search:'),
+    redisCache.delByPrefix('schedule:'),
+  ]);
+  return { id: pointId, deleted: true };
+}
+
+export async function addDroppingPoint(
+  routeId: string,
+  input: {
+    name: string;
+    address: string;
+    landmark?: string;
+    offsetMinutes?: number;
+    stationId?: string;
+  }
+) {
+  const route = await prisma.busRoute.findUnique({ where: { id: routeId } });
+  if (!route) throw new NotFoundError('Bus route not found');
+  const created = await prisma.droppingPoint.create({
+    data: {
+      routeId,
+      stationId: input.stationId || null,
+      name: String(input.name).trim(),
+      address: String(input.address).trim(),
+      landmark: cleanOptionalText(input.landmark) ?? null,
+      offsetMinutes: Number(input.offsetMinutes ?? 0) || 0,
+    },
+  });
+  await Promise.all([
+    redisCache.delByPrefix('locations:'),
+    redisCache.delByPrefix('search:'),
+    redisCache.delByPrefix('schedule:'),
+  ]);
+  return created;
+}
+
+export async function deleteDroppingPoint(routeId: string, pointId: string) {
+  await prisma.droppingPoint.deleteMany({ where: { id: pointId, routeId } });
+  await Promise.all([
+    redisCache.delByPrefix('locations:'),
+    redisCache.delByPrefix('search:'),
+    redisCache.delByPrefix('schedule:'),
+  ]);
+  return { id: pointId, deleted: true };
 }
 
 export async function invalidateFleetCaches(busId?: string) {

@@ -3,7 +3,13 @@
 import React, { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { AlertCircle, CheckCircle2, Eye, EyeOff, Info } from 'lucide-react';
-import { apiClient, getAdminToken, setAdminToken } from '@/lib/apiClient';
+import {
+  apiClient,
+  getAdminToken,
+  setAdminToken,
+  setAdminUser,
+  type AdminUserInfo,
+} from '@/lib/apiClient';
 import {
   looksLikePhone,
   normalizePhone,
@@ -81,14 +87,15 @@ export default function LoginPage() {
   };
 
   const completeAdminAuth = (payload: {
-    user: { role?: string };
+    user: AdminUserInfo;
     tokens: { accessToken: string; refreshToken?: string };
   }) => {
-    const role = payload.user?.role;
-    if (role !== 'ADMIN' && role !== 'SUPER_ADMIN') {
+    const role = payload.user?.role ?? '';
+    const allowedRoles = ['SUPER_ADMIN', 'ADMIN', 'OPERATOR_ADMIN', 'COUNTER_STAFF'];
+    if (!allowedRoles.includes(role)) {
       setBanner({
         tone: 'error',
-        text: 'Administrator privileges are required to access this console.',
+        text: 'Administrator or Counter Desk role is required to access this console.',
       });
       return false;
     }
@@ -99,8 +106,9 @@ export default function LoginPage() {
       window.localStorage.removeItem(REMEMBER_IDENTIFIER_KEY);
     }
 
+    setAdminUser(payload.user);
     setAdminToken(payload.tokens.accessToken, payload.tokens.refreshToken);
-    router.replace('/dashboard');
+    router.replace(role === 'COUNTER_STAFF' ? '/counter' : '/dashboard');
     return true;
   };
 

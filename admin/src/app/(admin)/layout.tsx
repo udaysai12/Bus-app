@@ -12,6 +12,7 @@ import {
   LayoutDashboard,
   LogOut,
   MonitorSmartphone,
+  Shield,
   ShieldCheck,
   Tag,
   Ticket,
@@ -19,7 +20,13 @@ import {
   Users,
   type LucideIcon,
 } from 'lucide-react';
-import { apiClient, getAdminToken, logoutAdminSession } from '@/lib/apiClient';
+import {
+  apiClient,
+  getAdminToken,
+  getAdminUser,
+  logoutAdminSession,
+  type AdminUserInfo,
+} from '@/lib/apiClient';
 import { AppSplashLoader } from '@/components/ui/AppStateViews';
 
 interface SidebarCounts {
@@ -27,6 +34,7 @@ interface SidebarCounts {
   offers: number | null;
   users: number | null;
   conductors: number | null;
+  roles: number | null;
   reports: number | null;
 }
 
@@ -45,18 +53,22 @@ function AdminShellInner({ children }: { children: React.ReactNode }) {
   const router = useRouter();
 
   const [authorized, setAuthorized] = useState(false);
+  const [currentUser, setCurrentUser] = useState<AdminUserInfo | null>(null);
   const [loggingOut, setLoggingOut] = useState(false);
   const [counts, setCounts] = useState<SidebarCounts>({
     bookings: null,
     offers: null,
     users: null,
     conductors: null,
+    roles: null,
     reports: null,
   });
 
   const activeOpTab = searchParams.get('tab') || 'bookings';
 
   const loadSidebarCounts = useCallback(async () => {
+    const u = getAdminUser();
+    if (u?.role === 'COUNTER_STAFF') return;
     try {
       const res = await apiClient.get('/admin/sidebar-counts');
       const data = (res.data?.data as Partial<SidebarCounts> | undefined) ?? {};
@@ -65,6 +77,7 @@ function AdminShellInner({ children }: { children: React.ReactNode }) {
         offers: typeof data.offers === 'number' ? data.offers : 0,
         users: typeof data.users === 'number' ? data.users : 0,
         conductors: typeof data.conductors === 'number' ? data.conductors : 0,
+        roles: typeof data.roles === 'number' ? data.roles : 0,
         reports: typeof data.reports === 'number' ? data.reports : 0,
       });
     } catch {
@@ -78,6 +91,7 @@ function AdminShellInner({ children }: { children: React.ReactNode }) {
       router.replace('/login');
       return;
     }
+    setCurrentUser(getAdminUser());
     setAuthorized(true);
     loadSidebarCounts();
   }, [router, loadSidebarCounts]);
@@ -104,93 +118,115 @@ function AdminShellInner({ children }: { children: React.ReactNode }) {
     return <AppSplashLoader message="Verifying admin session..." />;
   }
 
-  const primaryNav: SidebarNavItem[] = [
-    {
-      key: 'overview',
-      href: '/dashboard',
-      label: 'Overview',
-      icon: LayoutDashboard,
-      match: (p) => p === '/dashboard',
-    },
-    {
-      key: 'fleet',
-      href: '/fleet',
-      label: 'Fleet & Schedules',
-      icon: Bus,
-      match: (p) => p === '/fleet',
-    },
-    {
-      key: 'crew',
-      href: '/crew',
-      label: 'Daily Crew & Buses',
-      icon: CalendarDays,
-      match: (p) => p === '/crew',
-    },
-    {
-      key: 'counter',
-      href: '/counter',
-      label: 'Counter POS',
-      icon: MonitorSmartphone,
-      match: (p) => p === '/counter',
-    },
-    {
-      key: 'designer',
-      href: '/designer',
-      label: 'Layout & Live Control',
-      icon: Grid3X3,
-      match: (p) => p === '/designer',
-    },
-    {
-      key: 'finance',
-      href: '/finance',
-      label: 'Tenancy & Finance',
-      icon: IndianRupee,
-      match: (p) => p === '/finance',
-    },
-  ];
+  const isCounterOnly = currentUser?.role === 'COUNTER_STAFF';
 
-  const operationsNav: SidebarNavItem[] = [
-    {
-      key: 'bookings',
-      href: '/operations?tab=bookings',
-      label: 'Bookings',
-      icon: Ticket,
-      count: counts.bookings,
-      match: (p, t) => p === '/operations' && t === 'bookings',
-    },
-    {
-      key: 'offers',
-      href: '/operations?tab=offers',
-      label: 'Offers',
-      icon: Tag,
-      count: counts.offers,
-      match: (p, t) => p === '/operations' && t === 'offers',
-    },
-    {
-      key: 'users',
-      href: '/operations?tab=users',
-      label: 'Users',
-      icon: Users,
-      count: counts.users,
-      match: (p, t) => p === '/operations' && t === 'users',
-    },
-    {
-      key: 'conductors',
-      href: '/operations?tab=conductors',
-      label: 'Conductors',
-      icon: UserCheck,
-      count: counts.conductors,
-      match: (p, t) => p === '/operations' && t === 'conductors',
-    },
-    {
-      key: 'reports',
-      href: '/operations?tab=reports',
-      label: 'Reports',
-      icon: BarChart3,
-      count: counts.reports,
-      match: (p, t) => p === '/operations' && t === 'reports',
-    },
-  ];
+  const primaryNav: SidebarNavItem[] = isCounterOnly
+    ? [
+        {
+          key: 'counter',
+          href: '/counter',
+          label: 'Counter POS',
+          icon: MonitorSmartphone,
+          match: (p) => p === '/counter',
+        },
+      ]
+    : [
+        {
+          key: 'overview',
+          href: '/dashboard',
+          label: 'Overview',
+          icon: LayoutDashboard,
+          match: (p) => p === '/dashboard',
+        },
+        {
+          key: 'fleet',
+          href: '/fleet',
+          label: 'Fleet & Schedules',
+          icon: Bus,
+          match: (p) => p === '/fleet',
+        },
+        {
+          key: 'crew',
+          href: '/crew',
+          label: 'Daily Crew & Buses',
+          icon: CalendarDays,
+          match: (p) => p === '/crew',
+        },
+        {
+          key: 'counter',
+          href: '/counter',
+          label: 'Counter POS',
+          icon: MonitorSmartphone,
+          match: (p) => p === '/counter',
+        },
+        {
+          key: 'designer',
+          href: '/designer',
+          label: 'Layout & Live Control',
+          icon: Grid3X3,
+          match: (p) => p === '/designer',
+        },
+        {
+          key: 'finance',
+          href: '/finance',
+          label: 'Tenancy & Finance',
+          icon: IndianRupee,
+          match: (p) => p === '/finance',
+        },
+      ];
+
+  const operationsNav: SidebarNavItem[] = isCounterOnly
+    ? []
+    : [
+        {
+          key: 'bookings',
+          href: '/operations?tab=bookings',
+          label: 'Bookings',
+          icon: Ticket,
+          count: counts.bookings,
+          match: (p, t) => p === '/operations' && t === 'bookings',
+        },
+        {
+          key: 'offers',
+          href: '/operations?tab=offers',
+          label: 'Offers',
+          icon: Tag,
+          count: counts.offers,
+          match: (p, t) => p === '/operations' && t === 'offers',
+        },
+        {
+          key: 'users',
+          href: '/operations?tab=users',
+          label: 'Users',
+          icon: Users,
+          count: counts.users,
+          match: (p, t) => p === '/operations' && t === 'users',
+        },
+        {
+          key: 'conductors',
+          href: '/operations?tab=conductors',
+          label: 'Conductors',
+          icon: UserCheck,
+          count: counts.conductors,
+          match: (p, t) => p === '/operations' && t === 'conductors',
+        },
+        {
+          key: 'roles',
+          href: '/operations?tab=roles',
+          label: 'Admin Roles',
+          icon: Shield,
+          count: counts.roles,
+          match: (p, t) => p === '/operations' && t === 'roles',
+        },
+        {
+          key: 'reports',
+          href: '/operations?tab=reports',
+          label: 'Reports',
+          icon: BarChart3,
+          count: counts.reports,
+          match: (p, t) => p === '/operations' && t === 'reports',
+        },
+      ];
 
   const allNav = [...primaryNav, ...operationsNav];
 
@@ -327,6 +363,16 @@ function AdminShellInner({ children }: { children: React.ReactNode }) {
         </nav>
 
         <div className="mt-auto border-t border-white/10 pt-4">
+          {currentUser && (
+            <div className="mb-2.5 rounded-2xl bg-white/[0.05] px-3 py-2.5">
+              <div className="truncate text-xs font-bold text-white">
+                {currentUser.fullName || currentUser.email || 'Admin User'}
+              </div>
+              <div className="mt-0.5 text-[10.5px] font-semibold uppercase tracking-[0.5px] text-[#AEB3B8]">
+                {String(currentUser.role ?? 'ADMIN').replaceAll('_', ' ')}
+              </div>
+            </div>
+          )}
           <button
             type="button"
             disabled={loggingOut}

@@ -298,6 +298,10 @@ class ConfirmationTicketCard extends StatelessWidget {
             [
               if (op['name'] != null) op['name'].toString(),
               if (bus['name'] != null) bus['name'].toString(),
+              if (bus['busNumber'] != null && bus['busNumber'].toString().isNotEmpty)
+                bus['busNumber'].toString(),
+              if (bus['serviceNumber'] != null && bus['serviceNumber'].toString().isNotEmpty)
+                'Svc ${bus['serviceNumber']}',
               if (dep != null) '${dep.formattedDayDate}, ${dep.formattedTime}',
             ].join(' • '),
             style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 12.5),

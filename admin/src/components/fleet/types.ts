@@ -1,4 +1,4 @@
-export type FleetTab = 'coaches' | 'schedules' | 'crew';
+export type FleetTab = 'coaches' | 'schedules' | 'routes' | 'crew';
 
 export interface CoachFormValues {
   name: string;

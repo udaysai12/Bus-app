@@ -5,6 +5,16 @@ const BASE_URL =
 
 const TOKEN_KEY = 'lsd_admin_token';
 const REFRESH_TOKEN_KEY = 'lsd_admin_refresh_token';
+const USER_KEY = 'lsd_admin_user';
+
+export interface AdminUserInfo {
+  id?: string;
+  email?: string;
+  phone?: string;
+  fullName?: string;
+  role?: string;
+  operatorId?: string | null;
+}
 
 interface RetryableConfig extends AxiosRequestConfig {
   _retry?: boolean;
@@ -22,6 +32,22 @@ export function getAdminRefreshToken(): string | null {
   return window.localStorage.getItem(REFRESH_TOKEN_KEY);
 }
 
+export function getAdminUser(): AdminUserInfo | null {
+  if (typeof window === 'undefined') return null;
+  const raw = window.localStorage.getItem(USER_KEY);
+  if (!raw) return null;
+  try {
+    return JSON.parse(raw) as AdminUserInfo;
+  } catch {
+    return null;
+  }
+}
+
+export function setAdminUser(user: AdminUserInfo): void {
+  if (typeof window === 'undefined') return;
+  window.localStorage.setItem(USER_KEY, JSON.stringify(user));
+}
+
 export function setAdminToken(token: string, refreshToken?: string): void {
   if (typeof window === 'undefined') return;
   window.localStorage.setItem(TOKEN_KEY, token);
@@ -34,6 +60,7 @@ export function clearAdminToken(): void {
   if (typeof window === 'undefined') return;
   window.localStorage.removeItem(TOKEN_KEY);
   window.localStorage.removeItem(REFRESH_TOKEN_KEY);
+  window.localStorage.removeItem(USER_KEY);
 }
 
 async function refreshAdminAccessToken(): Promise<string | null> {

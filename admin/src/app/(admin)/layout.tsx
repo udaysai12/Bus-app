@@ -6,6 +6,7 @@ import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import {
   BarChart3,
   Bus,
+  CalendarDays,
   Grid3X3,
   IndianRupee,
   LayoutDashboard,
@@ -124,6 +125,13 @@ function AdminShellInner({ children }: { children: React.ReactNode }) {
       label: 'Fleet & Schedules',
       icon: Bus,
       match: (p) => p === '/fleet',
+    },
+    {
+      key: 'crew',
+      href: '/crew',
+      label: 'Daily Crew & Buses',
+      icon: CalendarDays,
+      match: (p) => p === '/crew',
     },
     {
       key: 'counter',

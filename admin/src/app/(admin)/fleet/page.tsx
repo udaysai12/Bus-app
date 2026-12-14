@@ -9,6 +9,7 @@ import { CoachFormCard } from '@/components/fleet/CoachFormCard';
 import { ActiveCoachesTable } from '@/components/fleet/ActiveCoachesTable';
 import { ScheduleFormCard } from '@/components/fleet/ScheduleFormCard';
 import { SchedulesTable } from '@/components/fleet/SchedulesTable';
+import { QuickCreateCrewModal } from '@/components/fleet/QuickCreateCrewModal';
 import {
   AMENITY_PRESETS,
   CoachFormValues,
@@ -59,7 +60,9 @@ export default function FleetPage() {
   const [operators, setOperators] = useState<Array<Record<string, unknown>>>([]);
   const [routes, setRoutes] = useState<Array<Record<string, unknown>>>([]);
   const [conductors, setConductors] = useState<Array<Record<string, unknown>>>([]);
+  const [drivers, setDrivers] = useState<Array<Record<string, unknown>>>([]);
   const [assigningScheduleId, setAssigningScheduleId] = useState<string | null>(null);
+  const [quickCrewRole, setQuickCrewRole] = useState<'CONDUCTOR' | 'DRIVER' | null>(null);
 
   const [editingBusId, setEditingBusId] = useState<string | null>(null);
   const [coachForm, setCoachForm] = useState<CoachFormValues>(() =>
@@ -82,19 +85,21 @@ export default function FleetPage() {
     setLoading(true);
     setLoadError('');
     try {
-      const [b, s, l, o, r, cond] = await Promise.all([
+      const [b, s, l, o, r, cond, drv] = await Promise.all([
         apiClient.get('/admin/buses'),
         apiClient.get('/admin/schedules'),
         apiClient.get('/admin/seat-layouts'),
         apiClient.get('/admin/operators'),
         apiClient.get('/admin/routes'),
         apiClient.get('/admin/conductors'),
+        apiClient.get('/admin/drivers'),
       ]);
       const busList = b.data.data as Array<Record<string, unknown>>;
       const layoutList = l.data.data as Array<Record<string, unknown>>;
       const opList = o.data.data as Array<Record<string, unknown>>;
       const routeList = r.data.data as Array<Record<string, unknown>>;
       const condList = (cond.data.data as Array<Record<string, unknown>>) ?? [];
+      const drvList = (drv.data.data as Array<Record<string, unknown>>) ?? [];
 
       setBuses(busList);
       setSchedules(s.data.data);
@@ -102,6 +107,7 @@ export default function FleetPage() {
       setOperators(opList);
       setRoutes(routeList);
       setConductors(condList.filter((c) => c.isActive !== false));
+      setDrivers(drvList.filter((d) => d.isActive !== false));
 
       const firstLayout = layoutList[0];
       const defaultSeats =
@@ -310,20 +316,22 @@ export default function FleetPage() {
     }
   };
 
-  const assignConductor = async (scheduleId: string, conductorId: string) => {
+  const assignCrew = async (
+    scheduleId: string,
+    payload: { conductorId?: string | null; driverId?: string | null },
+    label: string
+  ) => {
     setNotice(null);
     setAssigningScheduleId(scheduleId);
     try {
-      await apiClient.post(`/admin/schedules/${scheduleId}/assign-conductor`, {
-        conductorId: conductorId || null,
-      });
+      await apiClient.post(`/admin/schedules/${scheduleId}/assign-crew`, payload);
       setNotice({
         tone: 'success',
-        text: conductorId ? 'Conductor assigned to schedule.' : 'Conductor unassigned from schedule.',
+        text: `${label} assignment updated.`,
       });
       await loadAll();
     } catch {
-      setNotice({ tone: 'error', text: 'Failed to assign conductor to schedule.' });
+      setNotice({ tone: 'error', text: `Failed to update ${label.toLowerCase()} assignment.` });
     } finally {
       setAssigningScheduleId(null);
     }
@@ -376,6 +384,17 @@ export default function FleetPage() {
                 }`}
               >
                 Schedules ({schedules.length})
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveTab('crew')}
+                className={`cursor-pointer rounded-full border-0 px-3.5 py-1.5 text-xs font-semibold transition ${
+                  activeTab === 'crew'
+                    ? 'bg-[#24272B] text-white'
+                    : 'bg-transparent text-[#555A60] hover:text-[#24272B]'
+                }`}
+              >
+                Daily Crew & Buses
               </button>
             </div>
 
@@ -431,7 +450,7 @@ export default function FleetPage() {
               onDeactivate={deactivateBus}
             />
           </>
-        ) : (
+        ) : activeTab === 'schedules' ? (
           <>
             <ScheduleFormCard
               values={scheduleForm}
@@ -460,12 +479,46 @@ export default function FleetPage() {
             <SchedulesTable
               schedules={schedules}
               conductors={conductors}
+              drivers={drivers}
               assigningScheduleId={assigningScheduleId}
-              onAssignConductor={assignConductor}
+              defaultDayTab="today"
+              onAssignConductor={(scheduleId, cid) =>
+                assignCrew(scheduleId, { conductorId: cid || null }, 'Conductor')
+              }
+              onAssignDriver={(scheduleId, did) =>
+                assignCrew(scheduleId, { driverId: did || null }, 'Driver')
+              }
+              onOpenQuickAddCrew={(role) => setQuickCrewRole(role)}
             />
           </>
+        ) : (
+          <SchedulesTable
+            schedules={schedules}
+            conductors={conductors}
+            drivers={drivers}
+            assigningScheduleId={assigningScheduleId}
+            defaultDayTab="today"
+            onAssignConductor={(scheduleId, cid) =>
+              assignCrew(scheduleId, { conductorId: cid || null }, 'Conductor')
+            }
+            onAssignDriver={(scheduleId, did) =>
+              assignCrew(scheduleId, { driverId: did || null }, 'Driver')
+            }
+            onOpenQuickAddCrew={(role) => setQuickCrewRole(role)}
+          />
         )}
       </div>
+
+      <QuickCreateCrewModal
+        open={quickCrewRole !== null}
+        initialRole={quickCrewRole ?? 'CONDUCTOR'}
+        operators={operators}
+        onClose={() => setQuickCrewRole(null)}
+        onCreated={async (_role, msg) => {
+          setNotice({ tone: 'success', text: msg });
+          await loadAll();
+        }}
+      />
     </div>
   );
 }

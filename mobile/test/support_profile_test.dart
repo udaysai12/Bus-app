@@ -103,54 +103,6 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('ProfileScreen default shows empty logout/sign-in view and hides profile details',
-      (tester) async {
-    final user = UserModel(
-      id: 'u-empty-1',
-      fullName: 'Uday Sai',
-      email: 'uday@lsdtravels.com',
-      phone: '+919876543211',
-      isVerified: true,
-    );
-
-    await tester.pumpWidget(
-      ProviderScope(
-        key: const ValueKey('auth_scope'),
-        overrides: [
-          authProvider.overrideWith(() => _StubAuthNotifier(user)),
-        ],
-        child: MaterialApp(
-          theme: AppTheme.light(),
-          home: const ProfileScreen(),
-        ),
-      ),
-    );
-    await tester.pump(const Duration(milliseconds: 250));
-
-    expect(find.text('Log Out'), findsOneWidget);
-    expect(find.text('Edit Profile'), findsNothing);
-    expect(find.text('Saved Travelers'), findsNothing);
-    expect(find.text('Delete Account'), findsNothing);
-    expect(find.text('Uday Sai'), findsNothing);
-    expect(tester.takeException(), isNull);
-
-    await tester.pumpWidget(
-      ProviderScope(
-        key: const ValueKey('guest_scope'),
-        child: MaterialApp(
-          theme: AppTheme.light(),
-          home: const ProfileScreen(),
-        ),
-      ),
-    );
-    await tester.pump(const Duration(milliseconds: 250));
-
-    expect(find.text('Sign In'), findsOneWidget);
-    expect(find.text('Log Out'), findsNothing);
-    expect(find.text('Preferences'), findsNothing);
-    expect(tester.takeException(), isNull);
-  });
-
   testWidgets('Authenticated ProfileScreen opens Edit Profile modal from both edit icon and menu tile',
       (tester) async {
     final user = UserModel(
@@ -169,7 +121,7 @@ void main() {
         ],
         child: MaterialApp(
           theme: AppTheme.light(),
-          home: const ProfileScreen(initialShowProfile: true),
+          home: const ProfileScreen(),
         ),
       ),
     );

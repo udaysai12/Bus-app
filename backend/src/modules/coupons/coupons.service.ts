@@ -7,26 +7,77 @@ import { BadRequestError, NotFoundError } from '../../utils/apiResponse';
 export const validateCouponSchema = z.object({
   code: z.string().trim().min(2).max(40),
   baseFare: z.coerce.number().positive(),
+  operatorId: z.string().uuid().optional(),
+  routeId: z.string().uuid().optional(),
+  channel: z.enum(['ONLINE', 'COUNTER', 'CONDUCTOR']).optional(),
+  seatTypes: z.array(z.enum(['SEATER', 'SLEEPER'])).optional(),
 });
 
-export async function listActiveCoupons() {
-  const cacheKey = 'coupons:active';
-  const cached = await redisCache.getJson<Awaited<ReturnType<typeof prisma.coupon.findMany>>>(
-    cacheKey
-  );
-  if (cached) return cached;
-
+export async function listActiveCoupons(userId?: string) {
   const now = new Date();
-  const coupons = await prisma.coupon.findMany({
-    where: {
-      isActive: true,
-      validFrom: { lte: now },
-      validUntil: { gte: now },
-    },
-    orderBy: { validUntil: 'asc' },
+  const baseCacheKey = 'coupons:active:v2';
+  let coupons = await redisCache.getJson<
+    Array<
+      Awaited<ReturnType<typeof prisma.coupon.findMany>>[number] & {
+        operator?: { id: string; name: string } | null;
+      }
+    >
+  >(baseCacheKey);
+
+  if (!coupons) {
+    coupons = await prisma.coupon.findMany({
+      where: {
+        isActive: true,
+        validFrom: { lte: now },
+        validUntil: { gte: now },
+      },
+      include: { operator: { select: { id: true, name: true } } },
+      orderBy: { validUntil: 'asc' },
+    });
+    await redisCache.setJson(baseCacheKey, coupons, 120);
+  }
+
+  const available = coupons.filter((c) => {
+    if (c.usedCount >= c.usageLimit) return false;
+    if (c.maxTotalBudget != null && c.spentBudget >= c.maxTotalBudget) return false;
+    return true;
   });
-  await redisCache.setJson(cacheKey, coupons, 300);
-  return coupons;
+
+  const userCountsMap = new Map<string, number>();
+  let hasPriorBooking = false;
+  if (userId && available.length > 0) {
+    const [redemptions, priorCount] = await Promise.all([
+      prisma.couponRedemption.groupBy({
+        by: ['couponId'],
+        where: { userId, couponId: { in: available.map((c) => c.id) } },
+        _count: { id: true },
+      }),
+      prisma.booking.count({
+        where: { userId, status: { in: ['CONFIRMED', 'COMPLETED'] } },
+      }),
+    ]);
+    for (const r of redemptions) {
+      userCountsMap.set(r.couponId, r._count.id);
+    }
+    hasPriorBooking = priorCount > 0;
+  }
+
+  return available.map((c) => {
+    const userUsedCount = userCountsMap.get(c.id) ?? 0;
+    const remainingTotalCount = Math.max(0, c.usageLimit - c.usedCount);
+    const remainingForUser =
+      c.perUserLimit > 0 ? Math.max(0, c.perUserLimit - userUsedCount) : null;
+    const isEligibleForUser =
+      (!c.firstBookingOnly || !hasPriorBooking) &&
+      (remainingForUser === null || remainingForUser > 0);
+    return {
+      ...c,
+      remainingTotalCount,
+      userUsedCount,
+      remainingForUser,
+      isEligibleForUser,
+    };
+  });
 }
 
 export async function validateCouponForUser(

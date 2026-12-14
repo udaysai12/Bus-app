@@ -27,6 +27,8 @@ class BusScheduleModel {
     this.boardingPoints = const [],
     this.droppingPoints = const [],
     this.cancellationPolicy,
+    this.operatorId,
+    this.routeId,
   });
 
   final String id;
@@ -56,6 +58,8 @@ class BusScheduleModel {
   final List<Map<String, dynamic>> boardingPoints;
   final List<Map<String, dynamic>> droppingPoints;
   final String? cancellationPolicy;
+  final String? operatorId;
+  final String? routeId;
 
   factory BusScheduleModel.fromJson(Map<String, dynamic> json) {
     final bus = json['bus'] as Map<String, dynamic>? ?? const {};
@@ -102,6 +106,8 @@ class BusScheduleModel {
       droppingPoints:
           (route['droppingPoints'] as List<dynamic>? ?? const []).cast<Map<String, dynamic>>(),
       cancellationPolicy: bus['cancellationPolicy']?.toString(),
+      operatorId: op['id']?.toString(),
+      routeId: route['id']?.toString(),
     );
   }
 }

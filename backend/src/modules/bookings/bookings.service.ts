@@ -201,6 +201,10 @@ export async function createBooking(
       await tx.bookingSeat.createMany({ data: seatRows });
 
       if (couponId) {
+        const couponRow = await tx.coupon.findUnique({ where: { id: couponId } });
+        if (!couponRow || couponRow.usedCount >= couponRow.usageLimit) {
+          throw new ConflictError('Coupon maximum redemption count has been reached', 'COUPON_EXHAUSTED');
+        }
         await tx.couponRedemption.create({
           data: {
             couponId,
@@ -238,7 +242,7 @@ export async function createBooking(
 
   await redisCache.delByPrefix('search:buses:');
   if (couponId) {
-    await redisCache.del('coupons:active');
+    await Promise.all([redisCache.del('coupons:active'), redisCache.del('coupons:active:v2')]);
   }
   return createdBooking;
 }

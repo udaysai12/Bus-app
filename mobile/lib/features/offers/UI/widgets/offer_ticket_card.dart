@@ -63,6 +63,13 @@ class OfferTicketCard extends StatelessWidget {
     final minAmount = (offer['minBookingAmount'] as num?)?.toDouble() ?? 0;
     final maxDiscount = (offer['maxDiscount'] as num?)?.toDouble();
     final firstOnly = offer['firstBookingOnly'] == true;
+    final perUserLimit = (offer['perUserLimit'] as num?)?.toInt();
+    final remainingForUser = (offer['remainingForUser'] as num?)?.toInt();
+    final remainingTotal = (offer['remainingTotalCount'] as num?)?.toInt();
+    final usageLimit = (offer['usageLimit'] as num?)?.toInt();
+    final usedCount = (offer['usedCount'] as num?)?.toInt() ?? 0;
+    final seatType = offer['seatType']?.toString();
+    final operatorName = (offer['operator'] as Map?)?['name']?.toString();
     final validity = _formatValidity(offer['validUntil']?.toString());
     final description = offer['description']?.toString().trim() ?? '';
 
@@ -70,10 +77,28 @@ class OfferTicketCard extends StatelessWidget {
       parts.add('Min fare ₹${minAmount.round()}');
     }
     if (maxDiscount != null && maxDiscount > 0) {
-      parts.add('Save up to ₹${maxDiscount.round()}');
+      parts.add('Up to ₹${maxDiscount.round()}');
+    }
+    if (perUserLimit != null && perUserLimit > 0) {
+      if (remainingForUser != null) {
+        parts.add('$remainingForUser/$perUserLimit left for you');
+      } else {
+        parts.add('Max ${perUserLimit}x per user');
+      }
+    }
+    if (remainingTotal != null && usageLimit != null && usageLimit < 1000) {
+      parts.add('$remainingTotal/$usageLimit slots left');
+    } else if (usageLimit != null && usageLimit < 1000) {
+      parts.add('${(usageLimit - usedCount).clamp(0, usageLimit)}/$usageLimit slots');
+    }
+    if (seatType != null && seatType.isNotEmpty) {
+      parts.add('$seatType seats');
+    }
+    if (operatorName != null && operatorName.isNotEmpty) {
+      parts.add(operatorName);
     }
     if (firstOnly) {
-      parts.add('New traveler welcome treat');
+      parts.add('New user only');
     }
     if (parts.isEmpty && description.isNotEmpty) {
       return description;

@@ -13,6 +13,7 @@ import 'package:lsd_travels/features/driver/UI/screens/driver_trips_screen.dart'
 import 'package:lsd_travels/features/driver/models/driver_models.dart';
 import 'package:lsd_travels/features/driver/providers/driver_provider.dart';
 import 'package:lsd_travels/features/seat_selection/models/seat_model.dart';
+import 'package:qr_flutter/qr_flutter.dart';
 
 class _FakeAuth extends AuthNotifier {
   _FakeAuth(this._user);
@@ -141,5 +142,56 @@ void main() {
     expect(find.text('Send GPS Ping'), findsOneWidget);
     expect(find.text('SOS / Delay'), findsOneWidget);
     expect(find.text('Pre-Trip Check'), findsOneWidget);
+  });
+
+  testWidgets('Luggage QR Dialog renders QrImageView without LayoutBuilder intrinsic errors', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => ElevatedButton(
+              onPressed: () {
+                showDialog<void>(
+                  context: context,
+                  builder: (ctx) => Dialog(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 310),
+                      child: Padding(
+                        padding: const EdgeInsets.all(20),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Text('Luggage QR Tag'),
+                            SizedBox(
+                              width: 156,
+                              height: 156,
+                              child: QrImageView(
+                                data: 'LUG-12345-ABCD',
+                                size: 156,
+                                backgroundColor: Colors.white,
+                              ),
+                            ),
+                            const Text('LUG-12345-ABCD'),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                );
+              },
+              child: const Text('Open Luggage QR'),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    await tester.tap(find.text('Open Luggage QR'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Luggage QR Tag'), findsOneWidget);
+    expect(find.text('LUG-12345-ABCD'), findsOneWidget);
+    expect(find.byType(QrImageView), findsOneWidget);
   });
 }

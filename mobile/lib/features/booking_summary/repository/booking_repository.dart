@@ -41,10 +41,23 @@ class BookingRepository {
     return (res['data'] as List<dynamic>? ?? const []).cast<Map<String, dynamic>>();
   }
 
-  Future<double> validateCoupon(String code, double baseFare) async {
+  Future<double> validateCoupon(
+    String code,
+    double baseFare, {
+    String? operatorId,
+    String? routeId,
+    List<String>? seatTypes,
+  }) async {
     final res = await _dio.post(
       ApiEndpoints.validateCoupon,
-      data: {'code': code, 'baseFare': baseFare},
+      data: {
+        'code': code,
+        'baseFare': baseFare,
+        'channel': 'ONLINE',
+        if (operatorId != null && operatorId.isNotEmpty) 'operatorId': operatorId,
+        if (routeId != null && routeId.isNotEmpty) 'routeId': routeId,
+        if (seatTypes != null && seatTypes.isNotEmpty) 'seatTypes': seatTypes,
+      },
     );
     return ((res['data'] as Map<String, dynamic>)['discountAmount'] as num).toDouble();
   }

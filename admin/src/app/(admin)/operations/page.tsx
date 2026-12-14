@@ -20,7 +20,7 @@ import {
   BookingFilter,
   BookingsSection,
 } from '@/components/operations/BookingsSection';
-import { OffersSection } from '@/components/operations/OffersSection';
+import { CouponFormValues, OffersSection } from '@/components/operations/OffersSection';
 import { UsersSection } from '@/components/operations/UsersSection';
 import {
   ConductorFormValues,
@@ -50,14 +50,31 @@ function OperationsContent() {
   const [users, setUsers] = useState<Array<Record<string, unknown>>>([]);
   const [conductors, setConductors] = useState<Array<Record<string, unknown>>>([]);
   const [operators, setOperators] = useState<Array<Record<string, unknown>>>([]);
+  const [routes, setRoutes] = useState<Array<Record<string, unknown>>>([]);
   const [reports, setReports] = useState<Record<string, unknown> | null>(null);
 
   const [notifyTitle, setNotifyTitle] = useState('');
   const [notifyBody, setNotifyBody] = useState('');
-  const [couponCode, setCouponCode] = useState('');
-  const [couponTitle, setCouponTitle] = useState('');
-  const [couponDiscount, setCouponDiscount] = useState('150');
-  const [couponMinAmount, setCouponMinAmount] = useState('500');
+  const [couponForm, setCouponForm] = useState<CouponFormValues>(() => ({
+    code: '',
+    title: '',
+    description: '',
+    discountType: 'FLAT',
+    discountValue: '150',
+    maxDiscount: '',
+    minBookingAmount: '500',
+    usageLimit: '100',
+    perUserLimit: '1',
+    maxTotalBudget: '',
+    validFrom: new Date().toISOString().slice(0, 10),
+    validUntil: new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 10),
+    firstBookingOnly: false,
+    operatorId: '',
+    routeId: '',
+    channel: '',
+    seatType: '',
+  }));
+  const [updatingCouponId, setUpdatingCouponId] = useState<string | null>(null);
   const [conductorForm, setConductorForm] = useState<ConductorFormValues>({
     fullName: '',
     phone: '',
@@ -89,12 +106,13 @@ function OperationsContent() {
     setLoading(true);
     setLoadError('');
     try {
-      const [b, c, u, cond, ops, r] = await Promise.all([
+      const [b, c, u, cond, ops, rts, r] = await Promise.all([
         apiClient.get('/admin/bookings', { params: pnr ? { pnr } : undefined }),
         apiClient.get('/admin/coupons'),
         apiClient.get('/admin/users'),
         apiClient.get('/admin/conductors'),
         apiClient.get('/admin/operators'),
+        apiClient.get('/admin/routes'),
         apiClient.get('/admin/reports'),
       ]);
       const opList = (ops.data.data as Array<Record<string, unknown>>) ?? [];
@@ -103,6 +121,7 @@ function OperationsContent() {
       setUsers(u.data.data);
       setConductors(cond.data.data);
       setOperators(opList);
+      setRoutes((rts.data.data as Array<Record<string, unknown>>) ?? []);
       setConductorForm((prev) => ({
         ...prev,
         operatorId: prev.operatorId || String(opList[0]?.id ?? ''),
@@ -166,26 +185,54 @@ function OperationsContent() {
     setNotice(null);
     setCreatingCoupon(true);
     try {
-      const now = new Date();
-      const nextMonth = new Date(now.getTime() + 30 * 86400000);
       await apiClient.post('/admin/coupons', {
-        code: couponCode.trim().toUpperCase(),
-        title: couponTitle.trim(),
-        description: couponTitle.trim(),
-        discountType: 'FLAT',
-        discountValue: Number(couponDiscount) || 150,
-        minBookingAmount: Number(couponMinAmount) || 500,
-        validFrom: now.toISOString(),
-        validUntil: nextMonth.toISOString(),
+        code: couponForm.code.trim().toUpperCase(),
+        title: couponForm.title.trim(),
+        description: couponForm.description.trim() || couponForm.title.trim(),
+        discountType: couponForm.discountType,
+        discountValue: Number(couponForm.discountValue) || 150,
+        maxDiscount: couponForm.maxDiscount ? Number(couponForm.maxDiscount) : undefined,
+        minBookingAmount: Number(couponForm.minBookingAmount) || 0,
+        usageLimit: Math.max(1, Number(couponForm.usageLimit) || 100),
+        perUserLimit: Math.max(0, Number(couponForm.perUserLimit ?? 1)),
+        maxTotalBudget: couponForm.maxTotalBudget ? Number(couponForm.maxTotalBudget) : undefined,
+        validFrom: `${couponForm.validFrom}T00:00:00.000Z`,
+        validUntil: `${couponForm.validUntil}T23:59:59.999Z`,
+        firstBookingOnly: couponForm.firstBookingOnly,
+        operatorId: couponForm.operatorId || undefined,
+        routeId: couponForm.routeId || undefined,
+        channel: couponForm.channel || undefined,
+        seatType: couponForm.seatType || undefined,
       });
-      setCouponCode('');
-      setCouponTitle('');
-      setNotice({ tone: 'success', text: 'Coupon published successfully.' });
+      setCouponForm((prev) => ({
+        ...prev,
+        code: '',
+        title: '',
+        description: '',
+      }));
+      setNotice({ tone: 'success', text: 'Offer published with limits & targeting.' });
       await load(pnrQuery);
     } catch {
       setNotice({ tone: 'error', text: 'Unable to publish coupon.' });
     } finally {
       setCreatingCoupon(false);
+    }
+  };
+
+  const toggleCouponActive = async (couponId: string, nextActive: boolean) => {
+    setNotice(null);
+    setUpdatingCouponId(couponId);
+    try {
+      await apiClient.patch(`/admin/coupons/${couponId}`, { isActive: nextActive });
+      setNotice({
+        tone: 'success',
+        text: nextActive ? 'Offer resumed.' : 'Offer paused.',
+      });
+      await load(pnrQuery);
+    } catch {
+      setNotice({ tone: 'error', text: 'Unable to update offer status.' });
+    } finally {
+      setUpdatingCouponId(null);
     }
   };
 
@@ -402,17 +449,15 @@ function OperationsContent() {
         {activeTab === 'offers' && (
           <OffersSection
             coupons={coupons}
-            couponCode={couponCode}
-            couponTitle={couponTitle}
-            couponDiscount={couponDiscount}
-            couponMinAmount={couponMinAmount}
+            operators={operators}
+            routes={routes}
+            form={couponForm}
             creating={creatingCoupon}
+            updatingCouponId={updatingCouponId}
             deletingCouponId={deletingCouponId}
-            onCodeChange={setCouponCode}
-            onTitleChange={setCouponTitle}
-            onDiscountChange={setCouponDiscount}
-            onMinAmountChange={setCouponMinAmount}
+            onFormChange={setCouponForm}
             onSubmit={createCoupon}
+            onToggleActive={toggleCouponActive}
             onDeleteCoupon={deleteCoupon}
           />
         )}

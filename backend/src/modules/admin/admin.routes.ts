@@ -472,9 +472,14 @@ router.get('/bookings', async (req: Request, res: Response, next: NextFunction) 
   }
 });
 
-router.get('/coupons', async (_req: Request, res: Response, next: NextFunction) => {
+router.get('/coupons', async (req: Request, res: Response, next: NextFunction) => {
   try {
-    const data = await prisma.coupon.findMany({ orderBy: { createdAt: 'desc' } });
+    const scopedOp = getScopedOperatorId(req.user);
+    const data = await prisma.coupon.findMany({
+      where: scopedOp ? { OR: [{ operatorId: scopedOp }, { operatorId: null }] } : undefined,
+      include: { operator: { select: { id: true, name: true } } },
+      orderBy: { createdAt: 'desc' },
+    });
     sendSuccess(res, data, 'All coupons retrieved');
   } catch (err) {
     next(err);
@@ -483,16 +488,62 @@ router.get('/coupons', async (_req: Request, res: Response, next: NextFunction) 
 
 router.post('/coupons', async (req: Request, res: Response, next: NextFunction) => {
   try {
+    const scopedOp = getScopedOperatorId(req.user);
     const data = await prisma.coupon.create({
       data: {
-        ...req.body,
-        code: String(req.body.code).toUpperCase(),
+        code: String(req.body.code).trim().toUpperCase(),
+        title: String(req.body.title).trim(),
+        description: String(req.body.description ?? req.body.title).trim(),
+        discountType: req.body.discountType === 'PERCENTAGE' ? 'PERCENTAGE' : 'FLAT',
+        discountValue: Number(req.body.discountValue) || 100,
+        minBookingAmount: Number(req.body.minBookingAmount ?? 0),
+        maxDiscount: req.body.maxDiscount ? Number(req.body.maxDiscount) : null,
         validFrom: new Date(req.body.validFrom),
         validUntil: new Date(req.body.validUntil),
+        usageLimit: Math.max(1, Number(req.body.usageLimit) || 1000),
+        perUserLimit: Math.max(0, Number(req.body.perUserLimit ?? 1)),
+        maxTotalBudget: req.body.maxTotalBudget ? Number(req.body.maxTotalBudget) : null,
+        firstBookingOnly: Boolean(req.body.firstBookingOnly),
+        operatorId: scopedOp ?? (req.body.operatorId ? String(req.body.operatorId) : null),
+        routeId: req.body.routeId ? String(req.body.routeId) : null,
+        channel: req.body.channel ? req.body.channel : null,
+        seatType: req.body.seatType ? req.body.seatType : null,
+        isActive: req.body.isActive !== false,
       },
+      include: { operator: { select: { id: true, name: true } } },
     });
-    await redisCache.del('coupons:active');
+    await Promise.all([redisCache.del('coupons:active'), redisCache.del('coupons:active:v2')]);
     sendSuccess(res, data, 'Coupon created', 201);
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.patch('/coupons/:couponId', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const couponId = String(req.params.couponId);
+    const data = await prisma.coupon.update({
+      where: { id: couponId },
+      data: {
+        ...(req.body.isActive !== undefined ? { isActive: Boolean(req.body.isActive) } : {}),
+        ...(req.body.usageLimit !== undefined
+          ? { usageLimit: Math.max(1, Number(req.body.usageLimit)) }
+          : {}),
+        ...(req.body.perUserLimit !== undefined
+          ? { perUserLimit: Math.max(0, Number(req.body.perUserLimit)) }
+          : {}),
+        ...(req.body.maxTotalBudget !== undefined
+          ? {
+              maxTotalBudget: req.body.maxTotalBudget
+                ? Number(req.body.maxTotalBudget)
+                : null,
+            }
+          : {}),
+      },
+      include: { operator: { select: { id: true, name: true } } },
+    });
+    await Promise.all([redisCache.del('coupons:active'), redisCache.del('coupons:active:v2')]);
+    sendSuccess(res, data, 'Coupon updated');
   } catch (err) {
     next(err);
   }
@@ -515,7 +566,7 @@ router.delete('/coupons/:couponId', async (req: Request, res: Response, next: Ne
         code: deleted.code,
       });
     }
-    await redisCache.del('coupons:active');
+    await Promise.all([redisCache.del('coupons:active'), redisCache.del('coupons:active:v2')]);
     sendSuccess(res, deleted, 'Coupon deleted');
   } catch (err) {
     next(err);

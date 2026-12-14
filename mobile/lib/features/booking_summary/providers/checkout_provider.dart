@@ -136,7 +136,13 @@ class CheckoutNotifier extends Notifier<CheckoutState> {
       return 'Enter a valid coupon code (at least 2 characters).';
     }
     try {
-      final discount = await _repo.validateCoupon(normalized, baseFare);
+      final schedule = state.schedule;
+      final discount = await _repo.validateCoupon(
+        normalized,
+        baseFare,
+        operatorId: schedule?.operatorId,
+        routeId: schedule?.routeId,
+      );
       state = state.copyWith(
         couponCode: normalized,
         discountAmount: discount,

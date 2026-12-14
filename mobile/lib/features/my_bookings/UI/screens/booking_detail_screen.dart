@@ -103,25 +103,58 @@ class _BookingDetailScreenState extends ConsumerState<BookingDetailScreen> {
       final tagCode = tags.first['tagCode']?.toString() ?? '';
       await showDialog<void>(
         context: context,
-        builder: (ctx) => AlertDialog(
-          title: const Text('Luggage QR Tag'),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              QrImageView(data: tagCode, size: 156, backgroundColor: Colors.white),
-              const SizedBox(height: 10),
-              Text(tagCode, style: const TextStyle(fontWeight: FontWeight.w800)),
-              const SizedBox(height: 4),
-              const Text(
-                'Show this tag to conductor when loading or claiming luggage.',
-                textAlign: TextAlign.center,
-                style: TextStyle(fontSize: 12),
+        builder: (ctx) => Dialog(
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 310),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(20, 20, 20, 14),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    'Luggage QR Tag',
+                    style: Theme.of(ctx).textTheme.titleLarge,
+                  ),
+                  const SizedBox(height: 14),
+                  Container(
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(color: Theme.of(ctx).colorScheme.outline),
+                    ),
+                    child: SizedBox(
+                      width: 156,
+                      height: 156,
+                      child: QrImageView(
+                        data: tagCode,
+                        version: QrVersions.auto,
+                        size: 156,
+                        backgroundColor: Colors.white,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  Text(tagCode, style: const TextStyle(fontWeight: FontWeight.w800)),
+                  const SizedBox(height: 4),
+                  const Text(
+                    'Show this tag to conductor when loading or claiming luggage.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(fontSize: 12),
+                  ),
+                  const SizedBox(height: 14),
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: FilledButton(
+                      onPressed: () => Navigator.pop(ctx),
+                      child: const Text('Close'),
+                    ),
+                  ),
+                ],
               ),
-            ],
+            ),
           ),
-          actions: [
-            FilledButton(onPressed: () => Navigator.pop(ctx), child: const Text('Close')),
-          ],
         ),
       );
     } catch (e) {

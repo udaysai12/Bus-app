@@ -9,6 +9,7 @@ import '../../../../core/widgets/common_app_bar.dart';
 import '../../../../core/widgets/common_scaffold.dart';
 import '../../../../core/widgets/motion_widgets.dart';
 import '../../../../core/widgets/show_snack_bar.dart';
+import '../../../../core/widgets/state_views.dart';
 import '../../../authentication/authentication.dart';
 import '../../providers/theme_provider.dart';
 import '../widgets/edit_profile_sheet.dart';
@@ -16,7 +17,9 @@ import '../widgets/profile_photo_picker.dart';
 import '../widgets/profile_widgets.dart';
 
 class ProfileScreen extends ConsumerStatefulWidget {
-  const ProfileScreen({super.key});
+  const ProfileScreen({super.key, this.initialShowProfile = false});
+
+  final bool initialShowProfile;
 
   @override
   ConsumerState<ProfileScreen> createState() => _ProfileScreenState();
@@ -144,6 +147,32 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
         onTap: () => AppNavigator.push(context, AppRoutes.support),
       ),
     ];
+
+    if (!widget.initialShowProfile) {
+      return CommonScaffold(
+        enableGlobalPopScope: false,
+        appBar: const CommonAppBar(title: 'Account', automaticallyImplyLeading: false),
+        body: EmptyStateView(
+          icon: user != null ? Icons.logout_rounded : Icons.person_outline_rounded,
+          lottieAsset: 'assets/animations/empty_box.json',
+          title: user != null ? 'Account' : 'Not Signed In',
+          subtitle: user != null
+              ? 'Tap Log Out below to sign out of your LSD Travels session.'
+              : 'Sign in to book luxury coaches and manage your tickets.',
+          actionLabel: user != null ? 'Log Out' : 'Sign In',
+          onAction: () async {
+            if (user != null) {
+              await ref.read(authProvider.notifier).logout();
+              if (context.mounted) {
+                AppNavigator.resetRoot(context, AppRoutes.login);
+              }
+            } else {
+              AppNavigator.push(context, AppRoutes.login);
+            }
+          },
+        ),
+      );
+    }
 
     return CommonScaffold(
       enableGlobalPopScope: false,

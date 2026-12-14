@@ -1,6 +1,47 @@
 [build]
   command = "npm run build"
-  publish = ".next"
+  publish = "out"
 
 [build.environment]
+  NEXT_OUTPUT_EXPORT = "true"
   SECRETS_SCAN_OMIT_KEYS = "NEXT_PUBLIC_API_BASE_URL"
+
+[[redirects]]
+  from = "/login"
+  to = "/login.html"
+  status = 200
+
+[[redirects]]
+  from = "/login/*"
+  to = "/login.html"
+  status = 200
+
+[[redirects]]
+  from = "/dashboard"
+  to = "/dashboard.html"
+  status = 200
+
+[[redirects]]
+  from = "/dashboard/*"
+  to = "/dashboard.html"
+  status = 200
+
+[[redirects]]
+  from = "/fleet"
+  to = "/fleet.html"
+  status = 200
+
+[[redirects]]
+  from = "/fleet/*"
+  to = "/fleet.html"
+  status = 200
+
+[[redirects]]
+  from = "/operations"
+  to = "/operations.html"
+  status = 200
+
+[[redirects]]
+  from = "/operations/*"
+  to = "/operations.html"
+  status = 200

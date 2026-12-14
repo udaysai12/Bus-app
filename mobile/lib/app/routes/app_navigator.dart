@@ -42,6 +42,15 @@ abstract final class AppNavigator {
     return context.push<T>(route, extra: extra);
   }
 
+  /// Replaces the current top route without keeping it on the back stack.
+  static void replace(
+    BuildContext context,
+    String route, {
+    Object? extra,
+  }) {
+    context.pushReplacement(route, extra: extra);
+  }
+
   /// Pops the current route if possible; otherwise navigates to [AppRoutes.home].
   static void popOrHome(BuildContext context, [Object? result]) {
     if (context.canPop()) {

@@ -12,6 +12,7 @@ import '../../../../core/widgets/common_scaffold.dart';
 import '../../../../core/widgets/motion_widgets.dart';
 import '../../../../core/widgets/show_snack_bar.dart';
 import '../../../booking_summary/booking_summary.dart';
+import 'payment_success_screen.dart';
 import '../widgets/payment_widgets.dart';
 
 class PaymentScreen extends ConsumerStatefulWidget {
@@ -65,11 +66,37 @@ class _PaymentScreenState extends ConsumerState<PaymentScreen> {
     if (status == 'CONFIRMED') {
       await sl<DioClient>().invalidateCachePrefix('bookings_');
       if (!mounted) return;
-      ShowSnackBar.success('Payment verified! Ticket confirmed.');
-      AppNavigator.push(
+      final booking =
+          ref.read(checkoutProvider).createdBooking ?? const <String, dynamic>{};
+      final schedule = ref.read(checkoutProvider).schedule;
+      final total = (booking['totalAmount'] as num?)?.toDouble() ?? 0;
+      final pnr = booking['pnr']?.toString() ?? '';
+      final routeSummary = schedule != null
+          ? '${schedule.originCityName} → ${schedule.destinationCityName}'
+          : null;
+
+      await Navigator.of(context, rootNavigator: true).push<void>(
+        PageRouteBuilder<void>(
+          opaque: true,
+          transitionDuration: const Duration(milliseconds: 260),
+          reverseTransitionDuration: const Duration(milliseconds: 200),
+          pageBuilder: (_, __, ___) => PaymentSuccessScreen(
+            amount: total,
+            paymentMethod: _selectedMethod,
+            pnr: pnr,
+            routeSummary: routeSummary,
+          ),
+          transitionsBuilder: (_, anim, __, child) => FadeTransition(
+            opacity: CurvedAnimation(parent: anim, curve: Curves.easeOut),
+            child: child,
+          ),
+        ),
+      );
+      if (!mounted) return;
+      AppNavigator.replace(
         context,
         AppRoutes.bookingConfirmation,
-        extra: ref.read(checkoutProvider).createdBooking,
+        extra: booking,
       );
     } else {
       setState(() => _lastFailureStatus = status.isEmpty ? 'FAILED' : status);

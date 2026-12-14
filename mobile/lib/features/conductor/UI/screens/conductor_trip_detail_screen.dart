@@ -14,6 +14,7 @@ import '../../../../core/widgets/state_views.dart';
 import '../../models/conductor_models.dart';
 import '../../providers/conductor_provider.dart';
 import '../../repository/conductor_repository.dart';
+import 'ticket_scan_confirm_screen.dart';
 
 class ConductorTripDetailScreen extends ConsumerStatefulWidget {
   const ConductorTripDetailScreen({
@@ -38,6 +39,7 @@ class _ConductorTripDetailScreenState
   String _manifestFilter = 'REMAINING'; // REMAINING | BOARDED | ALL
   String? _lastScannedRaw;
   DateTime? _lastScanAt;
+  bool _showingVerifyOverlay = false;
 
   @override
   void initState() {
@@ -63,7 +65,7 @@ class _ConductorTripDetailScreenState
 
   Future<void> _submitCode(String rawCode) async {
     final code = rawCode.trim();
-    if (code.isEmpty) return;
+    if (code.isEmpty || _showingVerifyOverlay) return;
     final ok = await ref.read(conductorProvider.notifier).verifyQr(
           scheduleId: widget.scheduleId,
           code: code,
@@ -72,10 +74,28 @@ class _ConductorTripDetailScreenState
     if (ok) {
       _manualCodeCtrl.clear();
       final res = ref.read(conductorProvider).lastVerifyResult;
-      if (res != null && res.alreadyBoarded) {
-        ShowSnackBar.warning('Ticket ${res.pnr} is already checked in');
-      } else if (res != null) {
-        ShowSnackBar.success('Verified PNR ${res.pnr} • Marked Came');
+      if (res != null) {
+        _showingVerifyOverlay = true;
+        try {
+          await Navigator.of(context, rootNavigator: true).push<void>(
+            PageRouteBuilder<void>(
+              opaque: false,
+              transitionDuration: const Duration(milliseconds: 240),
+              reverseTransitionDuration: const Duration(milliseconds: 200),
+              pageBuilder: (_, __, ___) => TicketScanConfirmScreen(
+                result: res,
+                onCallPassenger: _callPassenger,
+              ),
+              transitionsBuilder: (_, anim, __, child) => FadeTransition(
+                opacity: CurvedAnimation(parent: anim, curve: Curves.easeOut),
+                child: child,
+              ),
+            ),
+          );
+        } finally {
+          _lastScanAt = DateTime.now();
+          _showingVerifyOverlay = false;
+        }
       }
     } else {
       ShowSnackBar.error(
@@ -438,6 +458,10 @@ class _ConductorTripDetailScreenState
                   MobileScanner(
                     controller: _scannerCtrl!,
                     onDetect: (capture) {
+                      if (_showingVerifyOverlay ||
+                          ref.read(conductorProvider).isVerifying) {
+                        return;
+                      }
                       final raw = capture.barcodes.firstOrNull?.rawValue;
                       if (raw == null || raw.trim().isEmpty) return;
                       final now = DateTime.now();

@@ -16,9 +16,12 @@ import 'package:lsd_travels/features/authentication/UI/screens/register_screen.d
 import 'package:lsd_travels/features/home/UI/screens/home_screen.dart';
 import 'package:lsd_travels/features/my_bookings/UI/screens/my_bookings_screen.dart';
 import 'package:lsd_travels/features/authentication/models/user_model.dart';
+import 'package:lsd_travels/features/conductor/UI/screens/ticket_scan_confirm_screen.dart';
+import 'package:lsd_travels/features/conductor/models/conductor_models.dart';
 import 'package:lsd_travels/features/offers/UI/widgets/offer_ticket_card.dart';
 import 'package:lsd_travels/features/onboarding/UI/screens/onboarding_screen.dart';
 import 'package:lsd_travels/features/onboarding/UI/screens/splash_screen.dart';
+import 'package:lsd_travels/features/payments/UI/screens/payment_success_screen.dart';
 import 'package:lsd_travels/features/profile/UI/screens/profile_screen.dart';
 import 'package:lsd_travels/features/profile/UI/widgets/profile_widgets.dart';
 import 'package:lsd_travels/features/seat_selection/UI/widgets/seat_map_2d_renderer.dart';
@@ -456,5 +459,75 @@ void main() {
     });
     expect(bytes.length, greaterThan(500));
     expect(String.fromCharCodes(bytes.take(5)), '%PDF-');
+  });
+
+  testWidgets('PaymentSuccessScreen renders full-screen Lottie & payment summary across viewports',
+      (tester) async {
+    for (final size in const [Size(320, 568), Size(390, 844)]) {
+      tester.view.physicalSize = size;
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light(),
+          home: const PaymentSuccessScreen(
+            amount: 3668.20,
+            paymentMethod: 'UPI',
+            pnr: 'LSD890123',
+            routeSummary: 'Hyderabad → Bengaluru',
+            autoAdvanceDelay: Duration(seconds: 5),
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 600));
+
+      expect(find.text('Paid via UPI'), findsOneWidget);
+      expect(find.text('Booking PNR • LSD890123'), findsOneWidget);
+      expect(find.text('View E-Ticket'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    }
+  });
+
+  testWidgets('TicketScanConfirmScreen plays confirm animation then shows summary screen with transparent button',
+      (tester) async {
+    const verifyResult = QrVerifyResult(
+      scanResult: 'VALID',
+      alreadyBoarded: false,
+      markedBoarded: true,
+      bookingId: 'b1',
+      pnr: 'LSD777888',
+      contactPhone: '+919876543210',
+      boardingPoint: 'Miyapur X Roads',
+      droppingPoint: 'Majestic',
+      seats: [
+        {
+          'seatNumber': 'L1',
+          'passengerName': 'Uday Sai',
+          'boardingStatus': 'BOARDED',
+        },
+      ],
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        home: const TicketScanConfirmScreen(
+          result: verifyResult,
+          confirmAnimationDelay: Duration(milliseconds: 250),
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(find.text('TICKET CONFIRMED'), findsOneWidget);
+
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pump(const Duration(milliseconds: 400));
+
+    expect(find.text('Passenger Ticket Verified'), findsOneWidget);
+    expect(find.text('Uday Sai'), findsOneWidget);
+    expect(find.text('Scan Next Ticket'), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 }

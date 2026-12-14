@@ -43,3 +43,5 @@ flutter:
     - assets/animations/bus_transport.json
     - assets/animations/bus_motion.json
     - assets/animations/empty_box.json
+    - assets/animations/payment_successful.json
+    - assets/animations/ticket_confirmed.json

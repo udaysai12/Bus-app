@@ -565,7 +565,7 @@ function OperationsContent() {
         }
       />
 
-      <div className="space-y-5 p-5 md:p-7">
+      <div className="space-y-5 p-4 sm:p-5 lg:p-7">
         {notice && (
           <div
             className={`flex items-center gap-2 rounded-2xl border px-4 py-3 text-sm font-semibold ${

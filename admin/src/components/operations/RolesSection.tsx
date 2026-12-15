@@ -122,7 +122,7 @@ export function RolesSection({
 
   return (
     <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[minmax(0,1fr)_390px]">
-      <section className="rounded-[24px] border border-[#E1E4E7] bg-white p-6">
+      <section className="rounded-[24px] border border-[#E1E4E7] bg-white p-4 sm:p-6">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2 className="m-0 font-display text-lg font-bold text-[#24272B]">
@@ -181,8 +181,111 @@ export function RolesSection({
             subtitle="Create a new Admin, Operator Manager, or Counter Staff login on the right."
           />
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full border-collapse text-sm">
+          <>
+            <div className="space-y-3 md:hidden">
+              {filtered.map((acc) => {
+                const id = String(acc.id);
+                const profile = acc.profile as Record<string, unknown> | undefined;
+                const adminUser = acc.adminUser as Record<string, unknown> | undefined;
+                const staff = acc.staffProfile as Record<string, unknown> | undefined;
+                const op = staff?.operator as Record<string, unknown> | undefined;
+                const fullName = String(profile?.fullName ?? 'Admin Staff');
+                const currentRole = String(acc.role ?? 'ADMIN') as AdminPanelRole;
+                const isActive = Boolean(acc.isActive);
+                const busy = updatingId === id;
+
+                return (
+                  <div
+                    key={id}
+                    className="space-y-2.5 rounded-2xl border border-[#E1E4E7] bg-[#FAFAFB] p-3.5"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="truncate font-semibold text-[#24272B]">{fullName}</div>
+                        <div className="text-xs text-[#737980]">
+                          {String(adminUser?.department ?? 'Operations')}
+                          {op?.name ? ` · ${String(op.name)}` : ''}
+                        </div>
+                      </div>
+                      <StatusPill status={isActive ? 'ACTIVE' : 'SUSPENDED'} />
+                    </div>
+                    <div className="truncate text-xs text-[#555A60]">
+                      {String(acc.email ?? acc.phone ?? '—')}
+                    </div>
+                    <CustomSelect
+                      label="Panel Role"
+                      size="compact"
+                      value={currentRole}
+                      onChange={(next) => onChangeRole(id, next as AdminPanelRole)}
+                      disabled={busy}
+                      options={ROLE_OPTIONS}
+                    />
+                    <div className="flex flex-wrap justify-end gap-1.5 border-t border-[#E1E4E7]/80 pt-2">
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => {
+                          setResetTargetId(resetTargetId === id ? null : id);
+                          setResetPasswordInput('');
+                        }}
+                        className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-[#E1E4E7] bg-white px-3 py-1.5 text-xs font-semibold text-[#24272B] disabled:opacity-50"
+                      >
+                        <KeyRound size={12} />
+                        <span>Password</span>
+                      </button>
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => onToggleActive(id, !isActive)}
+                        className={`cursor-pointer rounded-full border-0 px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-50 ${
+                          isActive ? 'bg-[#24272B]' : 'bg-[#23865B]'
+                        }`}
+                      >
+                        {isActive ? 'Suspend' : 'Activate'}
+                      </button>
+                    </div>
+                    {resetTargetId === id && (
+                      <div className="flex flex-wrap items-center gap-2 border-t border-[#E1E4E7] pt-2">
+                        <input
+                          type="password"
+                          className="w-full rounded-xl border border-[#E1E4E7] bg-white px-3 py-1.5 text-xs text-[#24272B] outline-none"
+                          placeholder="New password (min 6 chars)"
+                          value={resetPasswordInput}
+                          onChange={(e) => setResetPasswordInput(e.target.value)}
+                        />
+                        <button
+                          type="button"
+                          disabled={busy || resetPasswordInput.trim().length < 6}
+                          onClick={async () => {
+                            const ok = await onResetPassword(
+                              id,
+                              resetPasswordInput.trim()
+                            );
+                            if (ok) {
+                              setResetTargetId(null);
+                              setResetPasswordInput('');
+                            }
+                          }}
+                          className="cursor-pointer rounded-full border-0 bg-[#C62835] px-4 py-1.5 text-xs font-semibold text-white disabled:opacity-50"
+                        >
+                          Save Password
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setResetTargetId(null)}
+                          className="cursor-pointer rounded-full border border-[#E1E4E7] bg-white px-3 py-1.5 text-xs font-semibold text-[#555A60]"
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+
+            <div className="hidden overflow-x-auto md:block">
+              <table className="w-full border-collapse text-sm">
               <thead>
                 <tr className="border-b border-[#E1E4E7] text-left text-xs font-semibold uppercase tracking-[0.4px] text-[#737980]">
                   <th className="px-3 py-3">User &amp; Department</th>
@@ -314,12 +417,13 @@ export function RolesSection({
                 })}
               </tbody>
             </table>
-          </div>
+            </div>
+          </>
         )}
       </section>
 
       <form
-        className="rounded-[24px] border border-[#E1E4E7] bg-white p-6"
+        className="rounded-[24px] border border-[#E1E4E7] bg-white p-4 sm:p-6"
         onSubmit={onCreate}
       >
         <h2 className="m-0 flex items-center gap-2 font-display text-lg font-bold text-[#24272B]">

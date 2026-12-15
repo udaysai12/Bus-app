@@ -28,7 +28,7 @@ export function ScheduleFormCard({
 }: ScheduleFormCardProps) {
   return (
     <form
-      className="rounded-[24px] border border-[#E1E4E7] bg-white p-6"
+      className="rounded-[24px] border border-[#E1E4E7] bg-white p-4 sm:p-6"
       onSubmit={onSubmit}
     >
       <div className="mb-5">

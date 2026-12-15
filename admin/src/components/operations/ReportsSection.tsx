@@ -42,7 +42,7 @@ export function ReportsSection({
         </section>
       )}
 
-      <section className="rounded-[24px] border border-[#E1E4E7] bg-white p-6">
+      <section className="rounded-[24px] border border-[#E1E4E7] bg-white p-4 sm:p-6">
         <div className="mb-4">
           <h2 className="m-0 font-display text-lg font-bold text-[#24272B]">
             Operator Performance Report

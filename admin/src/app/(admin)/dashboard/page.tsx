@@ -89,7 +89,7 @@ export default function DashboardPage() {
         }
       />
 
-      <div className="space-y-6 p-5 md:p-7">
+      <div className="space-y-5 p-4 sm:p-5 lg:p-7">
         <DashboardKpiGrid kpis={data.kpis} />
         <RecentBookingsTable bookings={data.recentBookings} />
       </div>

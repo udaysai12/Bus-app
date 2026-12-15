@@ -269,7 +269,7 @@ export default function DesignerControlPage() {
   };
 
   return (
-    <div className="space-y-6">
+    <div>
       <PageHeader
         badge="Engineering & Control"
         title="Layout Designer, Live Blocks & Fleet Telemetry"
@@ -286,14 +286,15 @@ export default function DesignerControlPage() {
         }
       />
 
-      {notice && (
+      <div className="space-y-5 p-4 sm:p-5 lg:p-7">
+        {notice && (
         <div className="flex items-center gap-2 rounded-2xl border border-[#23865B]/25 bg-[#23865B]/10 px-4 py-3 text-sm font-semibold text-[#23865B]">
           <CheckCircle2 size={16} />
           <span>{notice}</span>
         </div>
       )}
 
-      <div className="flex flex-wrap gap-2">
+      <div className="flex gap-2 overflow-x-auto pb-1">
         {(
           [
             { id: 'layout', label: '2D Layout Designer', icon: Grid3X3 },
@@ -308,7 +309,7 @@ export default function DesignerControlPage() {
               key={item.id}
               type="button"
               onClick={() => setTab(item.id)}
-              className={`inline-flex cursor-pointer items-center gap-2 rounded-xl px-4 py-2.5 text-xs font-bold ${
+              className={`inline-flex shrink-0 cursor-pointer items-center gap-2 whitespace-nowrap rounded-xl px-4 py-2.5 text-xs font-bold ${
                 tab === item.id
                   ? 'bg-[#C62835] text-white'
                   : 'border border-[#E1E4E7] bg-white text-[#555A60]'
@@ -326,13 +327,13 @@ export default function DesignerControlPage() {
       ) : error ? (
         <ErrorStateCard message={error} onRetry={loadAll} />
       ) : tab === 'layout' ? (
-        <div className="space-y-4 rounded-2xl border border-[#E1E4E7] bg-white p-5">
-          <div className="flex flex-wrap items-end gap-3">
+        <div className="space-y-4 rounded-2xl border border-[#E1E4E7] bg-white p-4 sm:p-5">
+          <div className="flex flex-wrap items-end gap-2.5 sm:gap-3">
             <input
               value={layoutName}
               onChange={(e) => setLayoutName(e.target.value)}
               placeholder="Layout Name"
-              className="rounded-xl border border-[#E1E4E7] px-3 py-2 text-sm font-semibold"
+              className="w-full rounded-xl border border-[#E1E4E7] px-3 py-2 text-sm font-semibold sm:w-auto"
             />
             <select
               value={deck}
@@ -381,30 +382,32 @@ export default function DesignerControlPage() {
             </button>
           </div>
 
-          <div
-            className="grid gap-2"
-            style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}
-          >
-            {grid.map((cell, idx) => (
-              <button
-                key={`${cell.row}-${cell.column}`}
-                type="button"
-                onClick={() => paintCell(idx)}
-                className={`cursor-pointer rounded-xl border p-3 text-center text-xs font-bold transition ${
-                  cell.objectType === 'SEAT'
-                    ? 'border-[#23865B]/40 bg-[#23865B]/10 text-[#24272B]'
-                    : cell.objectType === 'EMPTY'
-                      ? 'border-dashed border-[#D9DDE0] bg-white text-[#AEB3B8]'
-                      : 'border-[#E5A12B] bg-[#E5A12B]/15 text-[#9C6509]'
-                }`}
-              >
-                {cell.objectType === 'SEAT' ? cell.seatNumber : cell.objectType}
-              </button>
-            ))}
+          <div className="overflow-x-auto pb-1">
+            <div
+              className="grid min-w-[280px] gap-2"
+              style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}
+            >
+              {grid.map((cell, idx) => (
+                <button
+                  key={`${cell.row}-${cell.column}`}
+                  type="button"
+                  onClick={() => paintCell(idx)}
+                  className={`cursor-pointer rounded-xl border p-2.5 text-center text-xs font-bold transition sm:p-3 ${
+                    cell.objectType === 'SEAT'
+                      ? 'border-[#23865B]/40 bg-[#23865B]/10 text-[#24272B]'
+                      : cell.objectType === 'EMPTY'
+                        ? 'border-dashed border-[#D9DDE0] bg-white text-[#AEB3B8]'
+                        : 'border-[#E5A12B] bg-[#E5A12B]/15 text-[#9C6509]'
+                  }`}
+                >
+                  {cell.objectType === 'SEAT' ? cell.seatNumber : cell.objectType}
+                </button>
+              ))}
+            </div>
           </div>
         </div>
       ) : tab === 'blocks' ? (
-        <div className="space-y-4 rounded-2xl border border-[#E1E4E7] bg-white p-5">
+        <div className="space-y-4 rounded-2xl border border-[#E1E4E7] bg-white p-4 sm:p-5">
           <div className="grid gap-4 md:grid-cols-2">
             <CustomSelect
               label="Schedule"
@@ -429,7 +432,7 @@ export default function DesignerControlPage() {
           </div>
 
           <div className="flex flex-wrap items-end gap-3 rounded-xl bg-[#F8F9FA] p-3">
-            <div className="min-w-[240px] flex-1">
+            <div className="w-full min-w-0 flex-1 sm:min-w-[240px]">
               <CustomSelect
                 label="Emergency Bus Replacement"
                 value={replacementBusId}
@@ -450,7 +453,7 @@ export default function DesignerControlPage() {
             </button>
           </div>
 
-          <div className="grid grid-cols-4 gap-2 sm:grid-cols-6">
+          <div className="grid grid-cols-3 gap-2 sm:grid-cols-6">
             {scheduleSeats.map((s) => (
               <button
                 key={String(s.id)}
@@ -589,13 +592,13 @@ export default function DesignerControlPage() {
           </div>
         </div>
       ) : (
-        <div className="grid gap-6 lg:grid-cols-2">
-          <div className="space-y-3 rounded-2xl border border-[#E1E4E7] bg-white p-5">
+        <div className="grid gap-5 lg:grid-cols-2">
+          <div className="space-y-3 rounded-2xl border border-[#E1E4E7] bg-white p-4 sm:p-5">
             <h3 className="text-sm font-extrabold text-[#24272B]">Live Fleet GPS Status</h3>
             {telemetry.map((t) => (
               <div
                 key={String(t.scheduleId)}
-                className="flex items-center justify-between rounded-xl border border-[#E1E4E7] p-3 text-xs"
+                className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#E1E4E7] p-3 text-xs"
               >
                 <div>
                   <div className="font-bold text-[#24272B]">
@@ -619,7 +622,7 @@ export default function DesignerControlPage() {
             ))}
           </div>
 
-          <div className="space-y-3 rounded-2xl border border-[#E1E4E7] bg-white p-5">
+          <div className="space-y-3 rounded-2xl border border-[#E1E4E7] bg-white p-4 sm:p-5">
             <h3 className="flex items-center gap-2 text-sm font-extrabold text-[#24272B]">
               <AlertTriangle size={16} className="text-[#C62835]" />
               <span>Driver & Crew Incidents</span>
@@ -630,7 +633,7 @@ export default function DesignerControlPage() {
               incidents.map((inc) => (
                 <div
                   key={String(inc.id)}
-                  className="flex items-center justify-between rounded-xl border border-[#E1E4E7] p-3 text-xs"
+                  className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#E1E4E7] p-3 text-xs"
                 >
                   <div>
                     <div className="font-bold text-[#24272B]">
@@ -658,6 +661,7 @@ export default function DesignerControlPage() {
           </div>
         </div>
       )}
+      </div>
     </div>
   );
 }

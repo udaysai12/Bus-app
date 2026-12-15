@@ -105,8 +105,8 @@ export function QuickCreateCrewModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-[2px]">
-      <div className="w-full max-w-md rounded-[24px] border border-[#E1E4E7] bg-white p-6 shadow-2xl">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-3 backdrop-blur-[2px] sm:p-4">
+      <div className="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-[24px] border border-[#E1E4E7] bg-white p-4 shadow-2xl sm:p-6">
         <div className="mb-4 flex items-center justify-between">
           <h3 className="m-0 flex items-center gap-2 font-display text-lg font-bold text-[#24272B]">
             <UserPlus size={18} className="text-[#C62835]" />

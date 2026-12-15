@@ -537,12 +537,12 @@ export default function FleetPage() {
         title="Buses, Seat Layouts & Schedules"
         subtitle={`${buses.length} active coaches · ${schedules.length} schedules · ${routes.length} routes · ${operators.length} operators`}
         actions={
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="inline-flex rounded-full bg-[#F3F4F5] p-1">
+          <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto sm:justify-end">
+            <div className="flex max-w-full items-center gap-1 overflow-x-auto rounded-full bg-[#F3F4F5] p-1">
               <button
                 type="button"
                 onClick={() => setActiveTab('coaches')}
-                className={`cursor-pointer rounded-full border-0 px-3.5 py-1.5 text-xs font-semibold transition ${
+                className={`shrink-0 cursor-pointer whitespace-nowrap rounded-full border-0 px-3 py-1.5 text-xs font-semibold transition sm:px-3.5 ${
                   activeTab === 'coaches'
                     ? 'bg-[#24272B] text-white'
                     : 'bg-transparent text-[#555A60] hover:text-[#24272B]'
@@ -553,7 +553,7 @@ export default function FleetPage() {
               <button
                 type="button"
                 onClick={() => setActiveTab('schedules')}
-                className={`cursor-pointer rounded-full border-0 px-3.5 py-1.5 text-xs font-semibold transition ${
+                className={`shrink-0 cursor-pointer whitespace-nowrap rounded-full border-0 px-3 py-1.5 text-xs font-semibold transition sm:px-3.5 ${
                   activeTab === 'schedules'
                     ? 'bg-[#24272B] text-white'
                     : 'bg-transparent text-[#555A60] hover:text-[#24272B]'
@@ -564,7 +564,7 @@ export default function FleetPage() {
               <button
                 type="button"
                 onClick={() => setActiveTab('routes')}
-                className={`cursor-pointer rounded-full border-0 px-3.5 py-1.5 text-xs font-semibold transition ${
+                className={`shrink-0 cursor-pointer whitespace-nowrap rounded-full border-0 px-3 py-1.5 text-xs font-semibold transition sm:px-3.5 ${
                   activeTab === 'routes'
                     ? 'bg-[#24272B] text-white'
                     : 'bg-transparent text-[#555A60] hover:text-[#24272B]'
@@ -575,7 +575,7 @@ export default function FleetPage() {
               <button
                 type="button"
                 onClick={() => setActiveTab('crew')}
-                className={`cursor-pointer rounded-full border-0 px-3.5 py-1.5 text-xs font-semibold transition ${
+                className={`shrink-0 cursor-pointer whitespace-nowrap rounded-full border-0 px-3 py-1.5 text-xs font-semibold transition sm:px-3.5 ${
                   activeTab === 'crew'
                     ? 'bg-[#24272B] text-white'
                     : 'bg-transparent text-[#555A60] hover:text-[#24272B]'
@@ -586,7 +586,7 @@ export default function FleetPage() {
               <button
                 type="button"
                 onClick={() => setActiveTab('women-safety')}
-                className={`cursor-pointer rounded-full border-0 px-3.5 py-1.5 text-xs font-semibold transition ${
+                className={`shrink-0 cursor-pointer whitespace-nowrap rounded-full border-0 px-3 py-1.5 text-xs font-semibold transition sm:px-3.5 ${
                   activeTab === 'women-safety'
                     ? 'bg-[#BE185D] text-white'
                     : 'bg-transparent text-[#BE185D] hover:bg-[#FDF2F8]'
@@ -600,7 +600,7 @@ export default function FleetPage() {
               type="button"
               onClick={() => loadAll(false)}
               disabled={loading}
-              className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border-0 bg-[#24272B] px-4 py-2 text-xs font-semibold text-white transition hover:opacity-90 disabled:opacity-60"
+              className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-full border-0 bg-[#24272B] px-4 py-2 text-xs font-semibold text-white transition hover:opacity-90 disabled:opacity-60"
             >
               <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />
               <span>{loading ? 'Refreshing...' : 'Refresh'}</span>
@@ -609,7 +609,7 @@ export default function FleetPage() {
         }
       />
 
-      <div className="space-y-6 p-5 md:p-7">
+      <div className="space-y-5 p-4 sm:p-5 lg:p-7">
         {notice && (
           <div
             className={`flex items-center gap-2 rounded-2xl border px-4 py-3 text-sm font-semibold ${

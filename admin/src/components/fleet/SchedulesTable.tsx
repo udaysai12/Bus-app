@@ -202,7 +202,7 @@ export function SchedulesTable({
   ];
 
   return (
-    <section className="rounded-[24px] border border-[#E1E4E7] bg-white p-6">
+    <section className="rounded-[24px] border border-[#E1E4E7] bg-white p-4 sm:p-6">
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="m-0 flex items-center gap-2 font-display text-lg font-bold text-[#24272B]">
@@ -238,43 +238,47 @@ export function SchedulesTable({
 
       {/* Day Tabs */}
       <div className="mb-4 flex flex-wrap items-center gap-2 border-b border-[#E1E4E7] pb-4">
-        {dayTabs.map((t) => {
-          const active = !pickedDate && dayTab === t.id;
-          return (
-            <button
-              key={t.id}
-              type="button"
-              onClick={() => {
-                setPickedDate('');
-                setDayTab(t.id);
-              }}
-              className={`inline-flex cursor-pointer items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-bold transition ${
-                active
-                  ? 'bg-[#24272B] text-white'
-                  : 'border border-[#E1E4E7] bg-[#F8F9FA] text-[#555A60] hover:border-[#24272B]'
-              }`}
-            >
-              <span>{t.label}</span>
-              <span
-                className={`rounded-full px-1.5 py-0.5 text-[10px] ${
-                  active ? 'bg-white/20 text-white' : 'bg-white text-[#24272B]'
+        <div className="flex max-w-full flex-1 items-center gap-1.5 overflow-x-auto pb-1 sm:flex-wrap sm:overflow-visible sm:pb-0">
+          {dayTabs.map((t) => {
+            const active = !pickedDate && dayTab === t.id;
+            return (
+              <button
+                key={t.id}
+                type="button"
+                onClick={() => {
+                  setPickedDate('');
+                  setDayTab(t.id);
+                }}
+                className={`inline-flex shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full px-3 py-1.5 text-xs font-bold transition sm:px-3.5 ${
+                  active
+                    ? 'bg-[#24272B] text-white'
+                    : 'border border-[#E1E4E7] bg-[#F8F9FA] text-[#555A60] hover:border-[#24272B]'
                 }`}
               >
-                {t.count}
-              </span>
-            </button>
-          );
-        })}
+                <span>{t.label}</span>
+                <span
+                  className={`rounded-full px-1.5 py-0.5 text-[10px] ${
+                    active ? 'bg-white/20 text-white' : 'bg-white text-[#24272B]'
+                  }`}
+                >
+                  {t.count}
+                </span>
+              </button>
+            );
+          })}
+        </div>
 
-        <div className="ml-auto flex flex-wrap items-center gap-2">
-          <div className="flex items-center gap-1.5 rounded-full border border-[#E1E4E7] bg-[#F8F9FA] px-3 py-1">
-            <CalendarDays size={14} className="text-[#737980]" />
-            <input
-              type="date"
-              value={pickedDate}
-              onChange={(e) => setPickedDate(e.target.value)}
-              className="bg-transparent text-xs font-semibold text-[#24272B] outline-none"
-            />
+        <div className="flex w-full items-center gap-2 sm:ml-auto sm:w-auto">
+          <div className="flex w-full items-center justify-between gap-1.5 rounded-full border border-[#E1E4E7] bg-[#F8F9FA] px-3 py-1.5 sm:w-auto sm:justify-start sm:py-1">
+            <div className="flex items-center gap-1.5">
+              <CalendarDays size={14} className="text-[#737980]" />
+              <input
+                type="date"
+                value={pickedDate}
+                onChange={(e) => setPickedDate(e.target.value)}
+                className="bg-transparent text-xs font-semibold text-[#24272B] outline-none"
+              />
+            </div>
             {pickedDate && (
               <button
                 type="button"
@@ -290,8 +294,8 @@ export function SchedulesTable({
       </div>
 
       {/* Search & Unassigned filter */}
-      <div className="mb-4 flex flex-wrap items-center gap-3">
-        <div className="relative min-w-[240px] flex-1">
+      <div className="mb-4 flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:items-center sm:gap-3">
+        <div className="relative w-full min-w-0 sm:min-w-[240px] sm:flex-1">
           <Search
             size={15}
             className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-[#737980]"
@@ -329,8 +333,134 @@ export function SchedulesTable({
           subtitle="Try switching between Today, Tomorrow, Future Days, Previous Days, or clear the search filter."
         />
       ) : (
-        <div className="-mx-2 overflow-x-auto px-2">
-          <table className="w-full border-collapse text-sm">
+        <>
+          {/* Mobile & Tablet card roster */}
+          <div className="space-y-3 lg:hidden">
+            {filteredSchedules.map((s) => {
+              const scheduleId = String(s.id);
+              const bus = s.bus as Record<string, unknown>;
+              const operator = bus?.operator as Record<string, unknown> | undefined;
+              const route = s.route as Record<string, Record<string, unknown>>;
+              const assignments =
+                (s.assignments as Array<Record<string, unknown>> | undefined) ?? [];
+              const activeConductorId = assignments[0]?.conductorId
+                ? String(assignments[0].conductorId)
+                : '';
+              const activeDriverId = assignments[0]?.driverId
+                ? String(assignments[0].driverId)
+                : '';
+              const dep = new Date(String(s.departureTime));
+              const dayBucket = classifyScheduleDay(
+                String(s.departureTime),
+                todayKey,
+                tomorrowKey
+              );
+
+              return (
+                <div
+                  key={scheduleId}
+                  className="space-y-3 rounded-2xl border border-[#E1E4E7] bg-[#FAFAFB] p-3.5"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="truncate font-bold text-[#24272B]">
+                        {String(bus?.name ?? '')}
+                      </div>
+                      <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                        <span className="rounded-md bg-[#24272B] px-2 py-0.5 font-mono text-[10.5px] font-bold text-white">
+                          {String(bus?.busNumber ?? 'N/A')}
+                        </span>
+                        {bus?.serviceNumber ? (
+                          <span className="rounded-md bg-[#C62835]/10 px-1.5 py-0.5 font-mono text-[10.5px] font-bold text-[#C62835]">
+                            Svc: {String(bus.serviceNumber)}
+                          </span>
+                        ) : null}
+                        {operator?.name ? (
+                          <span className="text-[11px] font-medium text-[#737980]">
+                            {String(operator.name)}
+                          </span>
+                        ) : null}
+                      </div>
+                    </div>
+                    <StatusPill status={String(s.status ?? 'SCHEDULED')} />
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-white px-3 py-2 text-xs ring-1 ring-[#E1E4E7]/80">
+                    <span className="inline-flex items-center gap-1 font-semibold text-[#24272B]">
+                      <span>{String(route?.originCity?.name ?? '')}</span>
+                      <ArrowRight size={12} className="text-[#AEB3B8]" />
+                      <span>{String(route?.destinationCity?.name ?? '')}</span>
+                    </span>
+                    <span className="font-bold tabular-nums text-[#24272B]">
+                      ₹{Number(s.baseFare ?? 0).toLocaleString('en-IN')}
+                    </span>
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#555A60]">
+                    <span>
+                      {dep.toLocaleDateString('en-IN', {
+                        day: '2-digit',
+                        month: 'short',
+                        year: 'numeric',
+                      })}{' '}
+                      ·{' '}
+                      {dep.toLocaleTimeString('en-IN', {
+                        hour: '2-digit',
+                        minute: '2-digit',
+                      })}
+                    </span>
+                    <span
+                      className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase ${
+                        dayBucket === 'today'
+                          ? 'bg-[#23865B]/15 text-[#23865B]'
+                          : dayBucket === 'tomorrow'
+                            ? 'bg-[#1D6CE0]/15 text-[#1D6CE0]'
+                            : dayBucket === 'previous'
+                              ? 'bg-[#737980]/15 text-[#737980]'
+                              : 'bg-[#E5A12B]/15 text-[#9C6509]'
+                      }`}
+                    >
+                      {dayBucket}
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                    <CustomSelect
+                      label="Conductor"
+                      size="compact"
+                      searchable
+                      searchPlaceholder="Search conductor, code, phone..."
+                      value={activeConductorId}
+                      onChange={(cid) => onAssignConductor(scheduleId, cid)}
+                      placeholder={
+                        assigningScheduleId === scheduleId ? 'Assigning...' : 'Assign conductor'
+                      }
+                      options={conductorOptions}
+                      disabled={assigningScheduleId === scheduleId}
+                    />
+                    {onAssignDriver && (
+                      <CustomSelect
+                        label="Driver"
+                        size="compact"
+                        searchable
+                        searchPlaceholder="Search driver, code, phone..."
+                        value={activeDriverId}
+                        onChange={(did) => onAssignDriver(scheduleId, did)}
+                        placeholder={
+                          assigningScheduleId === scheduleId ? 'Assigning...' : 'Assign driver'
+                        }
+                        options={driverOptions}
+                        disabled={assigningScheduleId === scheduleId}
+                      />
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+
+          <div className="-mx-2 hidden overflow-x-auto px-2 lg:block">
+            <table className="w-full border-collapse text-sm">
             <thead>
               <tr className="border-b border-[#E1E4E7] text-left text-[11px] font-semibold uppercase tracking-[0.4px] text-[#737980]">
                 <th className="px-2.5 py-3">Bus & Registration</th>
@@ -463,7 +593,8 @@ export function SchedulesTable({
               })}
             </tbody>
           </table>
-        </div>
+          </div>
+        </>
       )}
     </section>
   );

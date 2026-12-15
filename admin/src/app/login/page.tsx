@@ -307,7 +307,7 @@ export default function LoginPage() {
   };
 
   return (
-    <main className="flex min-h-screen items-center justify-center bg-white px-5 py-7">
+    <main className="flex min-h-screen items-center justify-center bg-white px-3 py-5 sm:px-5 sm:py-7">
       <div className="grid w-full max-w-[430px] grid-cols-1 items-center gap-8 lg:max-w-[1020px] lg:grid-cols-[minmax(0,1fr)_430px] lg:gap-14">
         {/* Left side: Lottie animation showcase (cardless) */}
         <LoginShowcasePanel />
@@ -331,7 +331,7 @@ export default function LoginPage() {
               )}
             </div>
 
-            <div className="px-6 pt-5">
+            <div className="px-4 pt-5 sm:px-6">
               {view === 'login' && (
                 <>
                   <h1 className="m-0 text-center font-display text-2xl font-bold text-[#24272B]">

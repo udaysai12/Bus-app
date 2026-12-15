@@ -348,7 +348,7 @@ export function WomenSafetyPanel({ onNotify }: WomenSafetyPanelProps) {
   return (
     <div className="space-y-6">
       {/* 1. Per-Bus Policy + Women-Reserved Seat Picker */}
-      <section className="rounded-3xl bg-white p-6 shadow-sm">
+      <section className="min-w-0 rounded-3xl bg-white p-4 shadow-sm sm:p-6">
         <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[#ECEDEF] pb-4">
           <div>
             <div className="inline-flex items-center gap-1.5 rounded-full bg-[#FDF2F8] px-3 py-1 text-[11px] font-bold text-[#BE185D]">
@@ -373,7 +373,7 @@ export function WomenSafetyPanel({ onNotify }: WomenSafetyPanelProps) {
         </div>
 
         <div className="mt-5 grid gap-5 lg:grid-cols-12">
-          <div className="space-y-4 lg:col-span-5">
+          <div className="min-w-0 space-y-4 lg:col-span-5">
             <CustomSelect
               label="Select Coach"
               searchable
@@ -447,7 +447,7 @@ export function WomenSafetyPanel({ onNotify }: WomenSafetyPanelProps) {
             </button>
           </div>
 
-          <div className="rounded-2xl border border-[#ECEDEF] bg-[#FAFAFB] p-4 lg:col-span-7">
+          <div className="min-w-0 rounded-2xl border border-[#ECEDEF] bg-[#FAFAFB] p-3.5 sm:p-4 lg:col-span-7">
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
               <div>
                 <div className="text-xs font-extrabold text-[#24272B]">
@@ -486,12 +486,13 @@ export function WomenSafetyPanel({ onNotify }: WomenSafetyPanelProps) {
                       <div className="mb-2 text-[11px] font-bold uppercase tracking-wider text-[#6B7280]">
                         {deckName} DECK
                       </div>
-                      <div
-                        className="grid gap-1.5"
-                        style={{
-                          gridTemplateColumns: `repeat(${maxCol + 1}, minmax(44px, 1fr))`,
-                        }}
-                      >
+                      <div className="overflow-x-auto pb-1">
+                        <div
+                          className="grid min-w-[240px] gap-1.5"
+                          style={{
+                            gridTemplateColumns: `repeat(${maxCol + 1}, minmax(44px, 1fr))`,
+                          }}
+                        >
                         {Array.from({ length: maxRow + 1 }).flatMap((_, r) =>
                           Array.from({ length: maxCol + 1 }).map((__, c) => {
                             const s = gridMap.get(`${r}:${c}`);
@@ -516,6 +517,7 @@ export function WomenSafetyPanel({ onNotify }: WomenSafetyPanelProps) {
                             );
                           })
                         )}
+                        </div>
                       </div>
                     </div>
                   );
@@ -528,7 +530,7 @@ export function WomenSafetyPanel({ onNotify }: WomenSafetyPanelProps) {
 
       {/* 2. Per-Trip Schedule Overrides + Authorized Admin Override */}
       <div className="grid gap-6 lg:grid-cols-2">
-        <section className="rounded-3xl bg-white p-6 shadow-sm">
+        <section className="min-w-0 rounded-3xl bg-white p-4 shadow-sm sm:p-6">
           <div className="mb-4">
             <div className="text-[11px] font-bold uppercase tracking-wider text-[#C62835]">
               PER-TRIP POLICY OVERRIDE
@@ -610,7 +612,7 @@ export function WomenSafetyPanel({ onNotify }: WomenSafetyPanelProps) {
           </div>
         </section>
 
-        <section className="rounded-3xl bg-white p-6 shadow-sm">
+        <section className="min-w-0 rounded-3xl bg-white p-4 shadow-sm sm:p-6">
           <div className="mb-4">
             <div className="inline-flex items-center gap-1 text-[11px] font-bold uppercase tracking-wider text-[#B45309]">
               <ShieldAlert size={13} />
@@ -710,7 +712,7 @@ export function WomenSafetyPanel({ onNotify }: WomenSafetyPanelProps) {
 
       {/* 3. Safety-Related Bookings & Override Audit Log */}
       <div className="grid gap-6 lg:grid-cols-2">
-        <section className="rounded-3xl bg-white p-6 shadow-sm">
+        <section className="min-w-0 rounded-3xl bg-white p-4 shadow-sm sm:p-6">
           <div className="mb-3 flex items-center gap-2">
             <Users size={16} className="text-[#BE185D]" />
             <h3 className="text-sm font-extrabold text-[#24272B]">
@@ -762,7 +764,7 @@ export function WomenSafetyPanel({ onNotify }: WomenSafetyPanelProps) {
           </div>
         </section>
 
-        <section className="rounded-3xl bg-white p-6 shadow-sm">
+        <section className="min-w-0 rounded-3xl bg-white p-4 shadow-sm sm:p-6">
           <div className="mb-3 flex items-center gap-2">
             <History size={16} className="text-[#24272B]" />
             <h3 className="text-sm font-extrabold text-[#24272B]">

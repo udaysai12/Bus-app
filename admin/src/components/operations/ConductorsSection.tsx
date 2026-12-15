@@ -86,7 +86,7 @@ export function ConductorsSection({
 
   return (
     <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[minmax(0,1fr)_380px]">
-      <section className="rounded-[24px] border border-[#E1E4E7] bg-white p-6">
+      <section className="rounded-[24px] border border-[#E1E4E7] bg-white p-4 sm:p-6">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2 className="m-0 font-display text-lg font-bold text-[#24272B]">
@@ -144,8 +144,117 @@ export function ConductorsSection({
             subtitle="Create a conductor login using the form on the right."
           />
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full border-collapse text-sm">
+          <>
+            <div className="space-y-3 md:hidden">
+              {filtered.map((c) => {
+                const id = String(c.id);
+                const profile = c.profile as Record<string, unknown> | undefined;
+                const staff = c.staffProfile as Record<string, unknown> | undefined;
+                const operator = staff?.operator as Record<string, unknown> | undefined;
+                const assignments = (c.tripAssignments as Array<Record<string, unknown>>) ?? [];
+                const fullName = String(profile?.fullName ?? 'Conductor');
+                const isActive = c.isActive !== false;
+                const busy = updatingId === id;
+
+                return (
+                  <div
+                    key={id}
+                    className="space-y-2.5 rounded-2xl border border-[#E1E4E7] bg-[#FAFAFB] p-3.5"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="flex min-w-0 items-center gap-2.5">
+                        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#24272B] text-xs font-bold text-white">
+                          {fullName.slice(0, 1).toUpperCase()}
+                        </span>
+                        <div className="min-w-0">
+                          <div className="truncate font-semibold text-[#24272B]">{fullName}</div>
+                          <div className="text-xs font-semibold text-[#C62835]">
+                            {String(staff?.staffCode ?? 'CONDUCTOR')}
+                          </div>
+                        </div>
+                      </div>
+                      <StatusPill status={isActive ? 'ACTIVE' : 'INACTIVE'} />
+                    </div>
+
+                    <div className="text-xs text-[#555A60]">
+                      <div>{String(c.phone ?? c.email ?? '—')}</div>
+                      <div>
+                        {String(operator?.name ?? '—')} · {assignments.length} trip
+                        {assignments.length === 1 ? '' : 's'}
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center justify-end gap-1.5 border-t border-[#E1E4E7]/80 pt-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setResetTargetId(resetTargetId === id ? null : id);
+                          setResetPasswordInput('');
+                        }}
+                        className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-[#E1E4E7] bg-white px-2.5 py-1 text-xs font-semibold text-[#24272B]"
+                      >
+                        <KeyRound size={12} />
+                        <span>Reset</span>
+                      </button>
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => onToggleActive(id, !isActive)}
+                        className={`cursor-pointer rounded-full border px-2.5 py-1 text-xs font-semibold transition disabled:opacity-50 ${
+                          isActive
+                            ? 'border-[#D84040]/30 bg-white text-[#D84040]'
+                            : 'border-[#23865B]/30 bg-white text-[#23865B]'
+                        }`}
+                      >
+                        {busy ? 'Saving...' : isActive ? 'Disable' : 'Enable'}
+                      </button>
+                    </div>
+
+                    {resetTargetId === id && (
+                      <form
+                        className="flex flex-wrap items-center gap-2 border-t border-[#E1E4E7] pt-2"
+                        onSubmit={async (e) => {
+                          e.preventDefault();
+                          if (resetPasswordInput.trim().length < 6) return;
+                          const ok = await onResetPassword(id, resetPasswordInput.trim());
+                          if (ok) {
+                            setResetTargetId(null);
+                            setResetPasswordInput('');
+                          }
+                        }}
+                      >
+                        <input
+                          type="text"
+                          minLength={6}
+                          placeholder="New password (min 6 chars)"
+                          value={resetPasswordInput}
+                          onChange={(e) => setResetPasswordInput(e.target.value)}
+                          className="w-full rounded-xl border border-[#E1E4E7] bg-white px-3 py-1.5 text-xs text-[#24272B] outline-none"
+                          required
+                        />
+                        <button
+                          type="submit"
+                          disabled={busy || resetPasswordInput.trim().length < 6}
+                          className="cursor-pointer rounded-full border-0 bg-[#C62835] px-3.5 py-1.5 text-xs font-semibold text-white disabled:opacity-50"
+                        >
+                          Save Password
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setResetTargetId(null)}
+                          className="cursor-pointer rounded-full border border-[#E1E4E7] bg-white px-3 py-1.5 text-xs font-semibold text-[#555A60]"
+                        >
+                          Cancel
+                        </button>
+                      </form>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+
+            <div className="hidden overflow-x-auto md:block">
+              <table className="w-full border-collapse text-sm">
               <thead>
                 <tr className="border-b border-[#E1E4E7] text-left text-xs font-semibold uppercase tracking-[0.4px] text-[#737980]">
                   <th className="px-3 py-3">Conductor</th>
@@ -275,12 +384,13 @@ export function ConductorsSection({
                 })}
               </tbody>
             </table>
-          </div>
+            </div>
+          </>
         )}
       </section>
 
       <form
-        className="rounded-[24px] border border-[#E1E4E7] bg-white p-6"
+        className="rounded-[24px] border border-[#E1E4E7] bg-white p-4 sm:p-6"
         onSubmit={onCreate}
       >
         <div className="mb-4 flex items-center gap-2">

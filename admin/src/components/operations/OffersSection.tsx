@@ -60,7 +60,7 @@ export function OffersSection({
   return (
     <div className="grid grid-cols-1 items-start gap-5 xl:grid-cols-[410px_minmax(0,1fr)]">
       <form
-        className="rounded-[24px] border border-[#E1E4E7] bg-white p-6"
+        className="rounded-[24px] border border-[#E1E4E7] bg-white p-4 sm:p-6"
         onSubmit={onSubmit}
       >
         <h2 className="mt-0 flex items-center gap-2 font-display text-lg font-bold text-[#24272B]">
@@ -72,7 +72,7 @@ export function OffersSection({
         </p>
 
         <div className="space-y-3">
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div>
               <label className="mb-1 block text-xs font-semibold text-[#555A60]">
                 Coupon Code
@@ -216,7 +216,7 @@ export function OffersSection({
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div>
               <label className="mb-1 block text-xs font-semibold text-[#555A60]">
                 Valid From
@@ -247,7 +247,7 @@ export function OffersSection({
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div>
               <label className="mb-1 block text-xs font-semibold text-[#555A60]">
                 Channel
@@ -289,7 +289,7 @@ export function OffersSection({
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <CustomSelect
               label="Operator (Optional)"
               value={form.operatorId}
@@ -341,7 +341,7 @@ export function OffersSection({
         </button>
       </form>
 
-      <section className="rounded-[24px] border border-[#E1E4E7] bg-white p-6">
+      <section className="rounded-[24px] border border-[#E1E4E7] bg-white p-4 sm:p-6">
         <div className="mb-4">
           <h2 className="m-0 font-display text-lg font-bold text-[#24272B]">
             Configured Offers ({coupons.length})

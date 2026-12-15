@@ -240,7 +240,7 @@ export function RouteTimelineManager({
 
   return (
     <div className="space-y-6">
-      <section className="rounded-[24px] border border-[#E1E4E7] bg-white p-6">
+      <section className="rounded-[24px] border border-[#E1E4E7] bg-white p-4 sm:p-6">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2 className="m-0 flex items-center gap-2 font-display text-lg font-bold text-[#24272B]">
@@ -369,7 +369,7 @@ export function RouteTimelineManager({
         <>
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
             {/* Boarding Points Card */}
-            <section className="rounded-[24px] border border-[#E1E4E7] bg-white p-6">
+            <section className="rounded-[24px] border border-[#E1E4E7] bg-white p-4 sm:p-6">
               <h3 className="m-0 flex items-center gap-2 font-display text-base font-bold text-[#24272B]">
                 <MapPin size={16} className="text-[#C62835]" />
                 <span>Boarding Points ({boardingPoints.length})</span>
@@ -471,7 +471,7 @@ export function RouteTimelineManager({
             </section>
 
             {/* Dropping Points Card */}
-            <section className="rounded-[24px] border border-[#E1E4E7] bg-white p-6">
+            <section className="rounded-[24px] border border-[#E1E4E7] bg-white p-4 sm:p-6">
               <h3 className="m-0 flex items-center gap-2 font-display text-base font-bold text-[#24272B]">
                 <Navigation size={16} className="text-[#23865B]" />
                 <span>Dropping Points ({droppingPoints.length})</span>
@@ -566,7 +566,7 @@ export function RouteTimelineManager({
 
           {/* Combined Route Timeline & Intermediate Stops */}
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-            <section className="rounded-[24px] border border-[#E1E4E7] bg-white p-6">
+            <section className="rounded-[24px] border border-[#E1E4E7] bg-white p-4 sm:p-6">
               <div className="mb-3 flex items-center justify-between gap-2">
                 <div>
                   <h3 className="m-0 font-display text-base font-bold text-[#24272B]">
@@ -674,7 +674,7 @@ export function RouteTimelineManager({
             </section>
 
             {/* Timeline Preview */}
-            <section className="rounded-[24px] border border-[#E1E4E7] bg-white p-6">
+            <section className="rounded-[24px] border border-[#E1E4E7] bg-white p-4 sm:p-6">
               <h3 className="m-0 font-display text-base font-bold text-[#24272B]">
                 Live Journey Timeline Preview
               </h3>

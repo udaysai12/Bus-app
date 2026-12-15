@@ -43,7 +43,7 @@ export function UsersSection({
 
   return (
     <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[minmax(0,1fr)_360px]">
-      <section className="rounded-[24px] border border-[#E1E4E7] bg-white p-6">
+      <section className="rounded-[24px] border border-[#E1E4E7] bg-white p-4 sm:p-6">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2 className="m-0 font-display text-lg font-bold text-[#24272B]">
@@ -71,8 +71,46 @@ export function UsersSection({
             subtitle="Try adjusting your search query."
           />
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full border-collapse text-sm">
+          <>
+            <div className="space-y-2.5 md:hidden">
+              {filteredUsers.map((u) => {
+                const profile = u.profile as Record<string, unknown> | undefined;
+                const fullName = String(profile?.fullName ?? 'Traveler');
+                const count = u._count as Record<string, unknown> | undefined;
+                return (
+                  <div
+                    key={String(u.id)}
+                    className="space-y-2 rounded-2xl border border-[#E1E4E7] bg-[#FAFAFB] p-3.5"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex min-w-0 items-center gap-2.5">
+                        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#24272B] text-xs font-bold text-white">
+                          {fullName.slice(0, 1).toUpperCase()}
+                        </span>
+                        <div className="min-w-0">
+                          <div className="truncate font-semibold text-[#24272B]">{fullName}</div>
+                          <div className="truncate text-xs text-[#737980]">
+                            {String(u.email ?? u.phone ?? '—')}
+                          </div>
+                        </div>
+                      </div>
+                      <StatusPill status={u.isActive ? 'ACTIVE' : 'CANCELLED'} />
+                    </div>
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="inline-flex rounded-full bg-white px-2.5 py-0.5 font-bold text-[#24272B] ring-1 ring-[#E1E4E7]">
+                        {String(u.role)}
+                      </span>
+                      <span className="font-semibold text-[#555A60]">
+                        {String(count?.bookings ?? 0)} trips
+                      </span>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            <div className="hidden overflow-x-auto md:block">
+              <table className="w-full border-collapse text-sm">
               <thead>
                 <tr className="border-b border-[#E1E4E7] text-left text-xs font-semibold uppercase tracking-[0.4px] text-[#737980]">
                   <th className="px-3 py-3">User</th>
@@ -136,12 +174,13 @@ export function UsersSection({
                 })}
               </tbody>
             </table>
-          </div>
+            </div>
+          </>
         )}
       </section>
 
       <form
-        className="rounded-[24px] border border-[#E1E4E7] bg-white p-6"
+        className="rounded-[24px] border border-[#E1E4E7] bg-white p-4 sm:p-6"
         onSubmit={onSendBroadcast}
       >
         <h2 className="mt-0 flex items-center gap-2 font-display text-lg font-bold text-[#24272B]">

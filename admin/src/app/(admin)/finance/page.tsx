@@ -158,7 +158,7 @@ export default function FinanceGovernancePage() {
   };
 
   return (
-    <div className="space-y-6">
+    <div>
       <PageHeader
         badge="Platform & Finance"
         title="Tenancy, Dynamic Pricing & Ledger"
@@ -175,14 +175,15 @@ export default function FinanceGovernancePage() {
         }
       />
 
-      {notice && (
+      <div className="space-y-5 p-4 sm:p-5 lg:p-7">
+        {notice && (
         <div className="flex items-center gap-2 rounded-2xl border border-[#23865B]/25 bg-[#23865B]/10 px-4 py-3 text-sm font-semibold text-[#23865B]">
           <CheckCircle2 size={16} />
           <span>{notice}</span>
         </div>
       )}
 
-      <div className="flex flex-wrap gap-2">
+      <div className="flex gap-2 overflow-x-auto pb-1">
         {(
           [
             { id: 'operators', label: 'Operators & KYC', icon: Building2 },
@@ -197,7 +198,7 @@ export default function FinanceGovernancePage() {
               key={item.id}
               type="button"
               onClick={() => setTab(item.id)}
-              className={`inline-flex cursor-pointer items-center gap-2 rounded-xl px-4 py-2.5 text-xs font-bold transition ${
+              className={`inline-flex shrink-0 cursor-pointer items-center gap-2 whitespace-nowrap rounded-xl px-4 py-2.5 text-xs font-bold transition ${
                 tab === item.id
                   ? 'bg-[#C62835] text-white'
                   : 'border border-[#E1E4E7] bg-white text-[#555A60] hover:bg-[#F8F9FA]'
@@ -228,7 +229,7 @@ export default function FinanceGovernancePage() {
               placeholder="Operator Company Name"
               className="w-full rounded-xl border border-[#E1E4E7] px-3 py-2.5 text-sm"
             />
-            <div className="grid grid-cols-2 gap-2">
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
               <input
                 value={opPhone}
                 onChange={(e) => setOpPhone(e.target.value)}
@@ -427,7 +428,7 @@ export default function FinanceGovernancePage() {
         </div>
       ) : tab === 'ledger' ? (
         <div className="space-y-5">
-          <div className="grid gap-3 sm:grid-cols-4">
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
             {[
               { label: 'Gross Bookings', val: ledgerData.totals.grossBookings ?? 0 },
               { label: 'Platform Commission', val: ledgerData.totals.commissionTotal ?? 0 },
@@ -443,9 +444,9 @@ export default function FinanceGovernancePage() {
             ))}
           </div>
 
-          <div className="rounded-2xl border border-[#E1E4E7] bg-white p-5">
+          <div className="rounded-2xl border border-[#E1E4E7] bg-white p-4 sm:p-5">
             <div className="mb-4 flex flex-wrap items-end gap-3">
-              <div className="min-w-[240px] flex-1">
+              <div className="w-full min-w-0 flex-1 sm:min-w-[240px]">
                 <CustomSelect
                   label="Generate 30-Day Operator Settlement"
                   value={settlementOpId}
@@ -508,7 +509,7 @@ export default function FinanceGovernancePage() {
               {ledgerData.entries.slice(0, 25).map((e) => (
                 <div
                   key={String(e.id)}
-                  className="flex items-center justify-between border-b border-[#F3F4F5] pb-2 text-xs"
+                  className="flex flex-col gap-1 border-b border-[#F3F4F5] pb-2 text-xs sm:flex-row sm:items-center sm:justify-between"
                 >
                   <div>
                     <span className="font-bold text-[#24272B]">{String(e.type)}</span> •{' '}
@@ -527,19 +528,19 @@ export default function FinanceGovernancePage() {
           </div>
         </div>
       ) : (
-        <div className="rounded-2xl border border-[#E1E4E7] bg-white p-5">
+        <div className="rounded-2xl border border-[#E1E4E7] bg-white p-4 sm:p-5">
           <h3 className="mb-3 text-sm font-extrabold text-[#24272B]">Admin & Security Audit Log</h3>
           <div className="space-y-2">
             {auditLogs.map((a) => (
               <div
                 key={String(a.id)}
-                className="flex items-center justify-between border-b border-[#F3F4F5] pb-2 text-xs"
+                className="flex flex-col gap-1 border-b border-[#F3F4F5] pb-2 text-xs sm:flex-row sm:items-center sm:justify-between"
               >
-                <div>
+                <div className="break-words">
                   <span className="font-bold text-[#24272B]">{String(a.action)}</span> on{' '}
                   <span>{String(a.entity)}</span> ({String(a.entityId ?? '-')})
                 </div>
-                <div className="text-[#737980]">
+                <div className="shrink-0 text-[#737980]">
                   {new Date(String(a.createdAt)).toLocaleString()}
                 </div>
               </div>
@@ -547,6 +548,7 @@ export default function FinanceGovernancePage() {
           </div>
         </div>
       )}
+      </div>
     </div>
   );
 }

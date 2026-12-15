@@ -17,6 +17,7 @@ import { redisCache } from '../../config/redis';
 import { BadRequestError, ConflictError, NotFoundError } from '../../utils/apiResponse';
 import { emitSeatEvent, emitUserNotification } from '../../realtime/socket';
 import { normalizeSegmentRange } from '../../utils/segmentOverlap';
+import { sendFcmPush } from '../notifications/fcm.service';
 
 export async function logAdminAction(
   adminUserId: string,
@@ -158,12 +159,16 @@ export async function resolveAdminId(userId: string): Promise<string | null> {
 export async function broadcastNotification(title: string, body: string, type = 'PROMO') {
   const users = await prisma.user.findMany({
     where: { deletedAt: null, isActive: true },
-    select: { id: true },
+    select: { id: true, fcmToken: true, notificationPref: true },
   });
-  if (users.length === 0) return { sentCount: 0 };
+  const isPromo = type === 'PROMO' || type === 'OFFER' || type === 'RECOMMENDED';
+  const targetUsers = isPromo
+    ? users.filter((u) => u.notificationPref?.promotionalOffers !== false)
+    : users;
+  if (targetUsers.length === 0) return { sentCount: 0 };
 
   await prisma.notification.createMany({
-    data: users.map((u) => ({
+    data: targetUsers.map((u) => ({
       userId: u.id,
       title,
       body,
@@ -171,10 +176,23 @@ export async function broadcastNotification(title: string, body: string, type = 
     })),
   });
 
-  for (const u of users) {
-    emitUserNotification(u.id, { title, body, type });
-  }
-  return { sentCount: users.length };
+  const createdAt = new Date().toISOString();
+  await Promise.all(
+    targetUsers.map(async (u) => {
+      emitUserNotification(u.id, { title, body, type, createdAt });
+      if (u.fcmToken && u.notificationPref?.pushEnabled !== false) {
+        await sendFcmPush({
+          userId: u.id,
+          fcmToken: u.fcmToken,
+          title,
+          body,
+          vibrate: true,
+          data: { type },
+        });
+      }
+    })
+  );
+  return { sentCount: targetUsers.length };
 }
 
 export async function updateSupportTicketStatus(

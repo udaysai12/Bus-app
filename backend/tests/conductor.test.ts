@@ -9,6 +9,7 @@ import { ForbiddenError, UnauthorizedError } from '../src/utils/apiResponse';
 import { signBookingQrToken, verifyBookingQrToken } from '../src/utils/qrToken';
 import { haversineDistanceKm } from '../src/modules/notifications/destinationAlert.service';
 import { normalizePrivateKey } from '../src/modules/notifications/fcm.service';
+import { getMultiBookingMilestone } from '../src/modules/notifications/promoNotification.service';
 
 describe('Conductor QR Token & Role Guard Tests', () => {
   const app = createApp();
@@ -130,5 +131,15 @@ describe('Conductor QR Token & Role Guard Tests', () => {
       .post('/api/v1/users/me/fcm-token')
       .send({ fcmToken: 'sample_token_12345' });
     expect(unauthFcmReg.status).toBe(401);
+
+    expect(getMultiBookingMilestone(1)).toBeNull();
+    expect(getMultiBookingMilestone(2)?.code).toBe('REPEAT10');
+    expect(getMultiBookingMilestone(3)?.code).toBe('LOYALTY15');
+    expect(getMultiBookingMilestone(5)?.code).toBe('VIP20');
+
+    const unauthRecRefresh = await request(app).post(
+      '/api/v1/notifications/recommendations/refresh'
+    );
+    expect(unauthRecRefresh.status).toBe(401);
   });
 });

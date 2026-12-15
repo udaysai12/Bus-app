@@ -21,6 +21,10 @@ import {
   recordBookingLedger,
 } from '../finance/ledger.helper';
 import { sendPushToUser } from '../notifications/fcm.service';
+import {
+  checkAndNotifyMultiBookingDiscount,
+  sendRecommendedTripNotification,
+} from '../notifications/promoNotification.service';
 
 export function verifyWebhookSignature(rawBody: string, signature?: string): boolean {
   const secret = env.RAZORPAY_WEBHOOK_SECRET || env.RAZORPAY_KEY_SECRET;
@@ -163,6 +167,12 @@ async function finalizePaymentSuccess(
       scheduleId: payment.booking.scheduleId,
     },
   });
+
+  void checkAndNotifyMultiBookingDiscount(
+    payment.booking.userId,
+    payment.bookingId
+  );
+  void sendRecommendedTripNotification(payment.booking.userId);
 
   return { payment: confirmed, bookingStatus: BookingStatus.CONFIRMED, alreadyProcessed: false };
 }

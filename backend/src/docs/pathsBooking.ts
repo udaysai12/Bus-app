@@ -466,6 +466,18 @@ export const bookingPaths: Record<string, Record<string, unknown>> = {
     },
   },
 
+  '/notifications/recommendations/refresh': {
+    post: {
+      tags: ['Notifications'],
+      summary: 'Generate personalized trip recommendation & multi-booking loyalty discount notifications',
+      security: [{ bearerAuth: [] }],
+      responses: {
+        201: apiSuccess('Personalized offers and recommendations refreshed', { type: 'object' }),
+        401: { $ref: '#/components/responses/Unauthorized' },
+      },
+    },
+  },
+
   '/reviews/bus/{busId}': {
     get: {
       tags: ['Reviews'],

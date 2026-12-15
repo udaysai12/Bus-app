@@ -25,11 +25,8 @@ class DestinationAlertService {
       await _channel.invokeMethod('vibratePattern');
     } catch (_) {
       // Fallback haptic pulses for iOS/tests/unsupported devices
-      for (var i = 0; i < 3; i++) {
-        await HapticFeedback.vibrate();
-        await Future<void>.delayed(const Duration(milliseconds: 180));
-        await HapticFeedback.heavyImpact();
-      }
+      await HapticFeedback.vibrate();
+      await HapticFeedback.heavyImpact();
     }
   }
 

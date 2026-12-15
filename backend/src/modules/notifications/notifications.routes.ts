@@ -7,6 +7,10 @@ import { validateRequest } from '../../middlewares/validate';
 import { NotFoundError, sendSuccess } from '../../utils/apiResponse';
 import { sendTestDestinationAlertToUser } from './destinationAlert.service';
 import { isFcmConfigured } from './fcm.service';
+import {
+  checkAndNotifyMultiBookingDiscount,
+  sendRecommendedTripNotification,
+} from './promoNotification.service';
 
 const testAlertSchema = z.object({
   mode: z.enum(['APPROACHING', 'REACHED']).optional().default('REACHED'),
@@ -52,6 +56,23 @@ router.post(
     }
   }
 );
+
+router.post('/recommendations/refresh', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const [loyalty, recommended] = await Promise.all([
+      checkAndNotifyMultiBookingDiscount(req.user!.sub),
+      sendRecommendedTripNotification(req.user!.sub, { force: true }),
+    ]);
+    sendSuccess(
+      res,
+      { loyalty, recommended },
+      'Personalized offers and recommendations refreshed',
+      201
+    );
+  } catch (err) {
+    next(err);
+  }
+});
 
 router.get('/', async (req: Request, res: Response, next: NextFunction) => {
   try {

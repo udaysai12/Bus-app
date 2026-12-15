@@ -11,6 +11,7 @@ import { sendSuccess, NotFoundError } from '../../utils/apiResponse';
 import { storageService } from '../../config/r2';
 import * as adminService from './admin.service';
 import * as pricingService from '../pricing/pricing.service';
+import { notifyNewOfferToCustomers } from '../notifications/promoNotification.service';
 
 const router = Router();
 router.use(requireAuth, requireAdmin);
@@ -560,6 +561,9 @@ router.post('/coupons', async (req: Request, res: Response, next: NextFunction) 
       include: { operator: { select: { id: true, name: true } } },
     });
     await Promise.all([redisCache.del('coupons:active'), redisCache.del('coupons:active:v2')]);
+    if (data.isActive) {
+      void notifyNewOfferToCustomers(data);
+    }
     sendSuccess(res, data, 'Coupon created', 201);
   } catch (err) {
     next(err);

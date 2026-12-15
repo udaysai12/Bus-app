@@ -43,6 +43,7 @@ abstract final class ApiEndpoints {
   static String paymentById(String id) => '/payments/$id';
 
   static const String notifications = '/notifications';
+  static const String refreshNotificationRecommendations = '/notifications/recommendations/refresh';
   static String markNotificationRead(String id) => '/notifications/$id/read';
   static const String markAllNotificationsRead = '/notifications/read-all';
 

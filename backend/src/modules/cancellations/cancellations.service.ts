@@ -10,6 +10,7 @@ import {
 import { generateCancellationRef, generateRefundRef } from '../../utils/generators';
 import { emitSeatEvent, emitUserNotification } from '../../realtime/socket';
 import { recordRefundLedger } from '../finance/ledger.helper';
+import { sendPushToUser } from '../notifications/fcm.service';
 
 export const cancelBookingSchema = z.object({
   reason: z.string().trim().min(3).max(300).default('Change of travel plans'),
@@ -158,10 +159,26 @@ export async function cancelBooking(
     seatsToCancel.map((s) => s.seatId),
     { reason: 'BOOKING_CANCELLED' }
   );
+  const cancelTitle = 'Cancellation & Refund Update';
+  const cancelBody = `PNR ${booking.pnr}: ${seatsToCancel.length} seat(s) cancelled. Refund of INR ${result.refund.amount} initiated.`;
   emitUserNotification(booking.userId, {
-    title: 'Cancellation & Refund Update',
+    title: cancelTitle,
+    body: cancelBody,
+    type: 'REFUND',
     bookingId,
-    refundAmount,
+    refundAmount: result.refund.amount,
+    createdAt: new Date().toISOString(),
+  });
+  void sendPushToUser({
+    userId: booking.userId,
+    title: cancelTitle,
+    body: cancelBody,
+    preferenceKey: 'bookingUpdates',
+    data: {
+      type: 'REFUND',
+      bookingId,
+      pnr: booking.pnr,
+    },
   });
   await redisCache.delByPrefix('search:buses:');
 

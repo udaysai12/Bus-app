@@ -12,6 +12,7 @@ class SocketService {
   void Function(Map<String, dynamic> data)? _chatHandler;
   void Function(String event, Map<String, dynamic> data)? _tripTelemetryHandler;
   void Function(Map<String, dynamic> data)? _destinationAlertHandler;
+  void Function(Map<String, dynamic> data)? _userNotificationHandler;
   void Function(bool connected)? _connectionHandler;
 
   final Map<String, ({String scheduleId, String action})> _pendingSeatPreviews = {};
@@ -68,6 +69,7 @@ class SocketService {
       _bindChatListener();
       _bindTelemetryListeners();
       _bindDestinationAlertListener();
+      _bindUserNotificationListener();
       _flushPendingSeatPreviews();
     });
 
@@ -87,6 +89,7 @@ class SocketService {
       _bindChatListener();
       _bindTelemetryListeners();
       _bindDestinationAlertListener();
+      _bindUserNotificationListener();
       _flushPendingSeatPreviews();
     });
 
@@ -98,6 +101,7 @@ class SocketService {
     _bindChatListener();
     _bindTelemetryListeners();
     _bindDestinationAlertListener();
+    _bindUserNotificationListener();
     _socket?.connect();
   }
 
@@ -270,6 +274,24 @@ class SocketService {
   void onDestinationAlert(void Function(Map<String, dynamic> data) handler) {
     _destinationAlertHandler = handler;
     _bindDestinationAlertListener();
+  }
+
+  void _bindUserNotificationListener() {
+    final handler = _userNotificationHandler;
+    if (handler == null || _socket == null) return;
+    _socket?.off('notification:new');
+    _socket?.on('notification:new', (payload) {
+      if (payload is Map<String, dynamic>) {
+        handler(payload);
+      } else if (payload is Map) {
+        handler(Map<String, dynamic>.from(payload));
+      }
+    });
+  }
+
+  void onUserNotification(void Function(Map<String, dynamic> data) handler) {
+    _userNotificationHandler = handler;
+    _bindUserNotificationListener();
   }
 
   void onSeatUpdates(void Function(String event, Map<String, dynamic> data) handler) {

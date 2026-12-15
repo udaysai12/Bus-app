@@ -11,7 +11,8 @@ import {
 import { generateBookingRef, generatePnr } from '../../utils/generators';
 import { signBookingQrToken } from '../../utils/qrToken';
 import { segmentsOverlap } from '../../utils/segmentOverlap';
-import { emitSeatEvent } from '../../realtime/socket';
+import { emitSeatEvent, emitUserNotification } from '../../realtime/socket';
+import { sendPushToUser } from '../notifications/fcm.service';
 import { validateCouponForUser } from '../coupons/coupons.service';
 import { computeDynamicSeatFare } from '../pricing/pricing.service';
 import {
@@ -726,6 +727,29 @@ export async function rescheduleBooking(
   emitSeatEvent('seat:booked', newSchedule.id, input.seatIds, {
     bookingId: rescheduled?.id,
   });
+  if (rescheduled) {
+    const reschedTitle = 'Ticket Rescheduled';
+    const reschedBody = `PNR ${original.pnr} rescheduled to new PNR ${rescheduled.pnr}.`;
+    emitUserNotification(userId, {
+      title: reschedTitle,
+      body: reschedBody,
+      type: 'BOOKING',
+      bookingId: rescheduled.id,
+      pnr: rescheduled.pnr,
+      createdAt: new Date().toISOString(),
+    });
+    void sendPushToUser({
+      userId,
+      title: reschedTitle,
+      body: reschedBody,
+      preferenceKey: 'bookingUpdates',
+      data: {
+        type: 'BOOKING',
+        bookingId: rescheduled.id,
+        pnr: rescheduled.pnr,
+      },
+    });
+  }
   await redisCache.delByPrefix('search:buses:');
   return rescheduled;
 }

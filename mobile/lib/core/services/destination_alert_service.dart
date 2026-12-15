@@ -91,6 +91,34 @@ class DestinationAlertService {
     );
   }
 
+  static Future<void> handleUserNotification(
+    Map<String, dynamic> payload,
+  ) async {
+    final type = payload['type']?.toString().toUpperCase() ?? 'GENERAL';
+    // Destination alerts already render their dedicated dialog via handleSocketAlert
+    if (type == 'DESTINATION_ALERT') return;
+
+    final title = payload['title']?.toString().trim() ?? '';
+    final body = payload['body']?.toString().trim() ?? '';
+    if (title.isEmpty && body.isEmpty) return;
+
+    final id = payload['id']?.toString() ?? payload['notificationId']?.toString() ?? '';
+    final bookingId = payload['bookingId']?.toString() ?? '';
+    final dedupeKey = id.isNotEmpty
+        ? 'notif:$id'
+        : bookingId.isNotEmpty
+            ? 'notif:$type:$bookingId:$title'
+            : 'notif:$type:$title:$body';
+    if (_shownKeys.contains(dedupeKey)) return;
+    _shownKeys.add(dedupeKey);
+
+    await showSystemAlert(
+      title: title.isNotEmpty ? title : 'LSD Travels Update',
+      body: body.isNotEmpty ? body : title,
+      vibrate: true,
+    );
+  }
+
   static Future<void> showAlertDialog({
     required BuildContext context,
     required String mode,

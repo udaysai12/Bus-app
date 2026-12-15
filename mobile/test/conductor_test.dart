@@ -456,6 +456,14 @@ void main() {
       expect(find.text('Vibrate'), findsOneWidget);
       await tester.tap(find.text('Got it'));
       await tester.pumpAndSettle();
+
+      await DestinationAlertService.handleUserNotification({
+        'id': 'notif-bk-1',
+        'type': 'BOOKING',
+        'bookingId': 'bk-1',
+        'title': 'Booking Confirmed!',
+        'body': 'Your LSD Travels ticket (PNR: LSD7788990) is confirmed.',
+      });
     } finally {
       sl.unregister<ConductorRepository>();
       sl.registerSingleton<ConductorRepository>(prevRepo);

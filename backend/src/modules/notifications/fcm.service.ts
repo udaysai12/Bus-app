@@ -169,3 +169,35 @@ export async function sendFcmPush(input: FcmPushInput): Promise<FcmPushResult> {
     };
   }
 }
+
+export async function sendPushToUser(input: {
+  userId: string;
+  title: string;
+  body: string;
+  data?: Record<string, string>;
+  vibrate?: boolean;
+  preferenceKey?: 'bookingUpdates' | 'journeyReminders' | 'promotionalOffers';
+}): Promise<FcmPushResult> {
+  const user = await prisma.user.findUnique({
+    where: { id: input.userId },
+    select: { fcmToken: true, notificationPref: true },
+  });
+  if (!user?.fcmToken) {
+    return { sent: false, reason: 'NO_FCM_TOKEN' };
+  }
+  if (user.notificationPref?.pushEnabled === false) {
+    return { sent: false, reason: 'PUSH_DISABLED' };
+  }
+  if (input.preferenceKey && user.notificationPref?.[input.preferenceKey] === false) {
+    return { sent: false, reason: 'PREFERENCE_DISABLED' };
+  }
+
+  return sendFcmPush({
+    userId: input.userId,
+    fcmToken: user.fcmToken,
+    title: input.title,
+    body: input.body,
+    data: input.data,
+    vibrate: input.vibrate ?? true,
+  });
+}

@@ -83,17 +83,20 @@ class FcmPushService {
     GlobalKey<NavigatorState> navigatorKey,
   ) {
     final data = Map<String, dynamic>.from(message.data);
+    data['title'] ??= message.notification?.title ?? 'LSD Travels';
+    data['body'] ??= message.notification?.body ?? '';
+    data['vibrate'] = data['vibrate']?.toString() != 'false';
+
+    unawaited(sl<DioClient>().invalidateCache('notifications_list'));
+
     final isDestAlert = data['type'] == 'DESTINATION_ALERT' ||
         (message.notification?.title?.contains('Destination') ?? false) ||
         (message.notification?.title?.contains('Approaching') ?? false);
-    if (!isDestAlert) return;
-
-    data['title'] ??= message.notification?.title ?? 'Destination Reached';
-    data['body'] ??=
-        message.notification?.body ?? 'Your bus has arrived at your stop.';
-    data['vibrate'] = data['vibrate']?.toString() != 'false';
-
-    unawaited(DestinationAlertService.handleSocketAlert(data, navigatorKey));
+    if (isDestAlert) {
+      unawaited(DestinationAlertService.handleSocketAlert(data, navigatorKey));
+    } else {
+      unawaited(DestinationAlertService.handleUserNotification(data));
+    }
   }
 
   static Future<void> syncTokenWithBackend({bool clear = false}) async {

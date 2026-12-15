@@ -20,6 +20,7 @@ import {
   awardBookingLoyaltyPoints,
   recordBookingLedger,
 } from '../finance/ledger.helper';
+import { sendPushToUser } from '../notifications/fcm.service';
 
 export function verifyWebhookSignature(rawBody: string, signature?: string): boolean {
   const secret = env.RAZORPAY_WEBHOOK_SECRET || env.RAZORPAY_KEY_SECRET;
@@ -140,10 +141,27 @@ async function finalizePaymentSuccess(
     payment.booking.seats.map((s) => s.seatId),
     { bookingId: payment.bookingId }
   );
+  const confirmTitle = 'Booking Confirmed!';
+  const confirmBody = `Your LSD Travels ticket (PNR: ${payment.booking.pnr}) from ${payment.booking.schedule.route.originCity.name} to ${payment.booking.schedule.route.destinationCity.name} is confirmed.`;
   emitUserNotification(payment.booking.userId, {
-    title: 'Booking Confirmed!',
+    title: confirmTitle,
+    body: confirmBody,
+    type: 'BOOKING',
     pnr: payment.booking.pnr,
     bookingId: payment.bookingId,
+    createdAt: new Date().toISOString(),
+  });
+  void sendPushToUser({
+    userId: payment.booking.userId,
+    title: confirmTitle,
+    body: confirmBody,
+    preferenceKey: 'bookingUpdates',
+    data: {
+      type: 'BOOKING',
+      bookingId: payment.bookingId,
+      pnr: payment.booking.pnr,
+      scheduleId: payment.booking.scheduleId,
+    },
   });
 
   return { payment: confirmed, bookingStatus: BookingStatus.CONFIRMED, alreadyProcessed: false };

@@ -17,6 +17,8 @@ import {
   CoachFormValues,
   DEFAULT_CANCELLATION_POLICY,
   FleetTab,
+  loadStoredAmenityOptions,
+  saveStoredAmenityOptions,
   ScheduleFormValues,
   toLocalInputValue,
 } from '@/components/fleet/types';
@@ -56,6 +58,7 @@ function createInitialCoachForm(operatorId = '', seatLayoutId = '', seatsCount =
     womenPreferenceRequired: false,
     isActive: true,
     selectedAmenities: ['WIFI', 'CHARGING', 'WATER_BOTTLE', 'LIVE_TRACKING'],
+    amenityOptions: AMENITY_PRESETS,
     cancellationPolicy: DEFAULT_CANCELLATION_POLICY,
     passengerPolicy: '',
     luggagePolicy: '1 cabin bag + 15kg check-in luggage free',
@@ -145,6 +148,7 @@ export default function FleetPage() {
         operatorId: prev.operatorId || String(opList[0]?.id ?? ''),
         seatLayoutId: prev.seatLayoutId || String(firstLayout?.id ?? ''),
         totalSeats: prev.seatLayoutId ? prev.totalSeats : defaultSeats,
+        amenityOptions: loadStoredAmenityOptions(),
       }));
       setScheduleForm((prev) => {
         if (prev.departureTime) {
@@ -218,11 +222,24 @@ export default function FleetPage() {
     setActiveTab('coaches');
     setNotice(null);
     setEditingBusId(String(bus.id));
-    const existingAmenities = Array.isArray(bus.amenities)
-      ? bus.amenities
-          .map((a) => String((a as { code?: unknown }).code ?? '').toUpperCase())
-          .filter(Boolean)
-      : [];
+    const rawAmenities = Array.isArray(bus.amenities) ? bus.amenities : [];
+    const existingAmenities = rawAmenities
+      .map((a) => String((a as { code?: unknown }).code ?? '').toUpperCase())
+      .filter(Boolean);
+    const storedOptions = loadStoredAmenityOptions();
+    const mergedOptions = [...storedOptions];
+    for (const raw of rawAmenities) {
+      const code = String((raw as { code?: unknown }).code ?? '')
+        .trim()
+        .toUpperCase();
+      const label = String((raw as { label?: unknown }).label ?? '').trim();
+      if (!code || !label) continue;
+      if (!mergedOptions.some((o) => o.code === code)) {
+        mergedOptions.push({ code, label });
+      }
+    }
+    saveStoredAmenityOptions(mergedOptions);
+
     setCoachForm({
       name: String(bus.name ?? ''),
       busNumber: String(bus.busNumber ?? ''),
@@ -245,6 +262,7 @@ export default function FleetPage() {
       womenPreferenceRequired: Boolean(bus.womenPreferenceRequired ?? false),
       isActive: bus.isActive !== false,
       selectedAmenities: existingAmenities,
+      amenityOptions: mergedOptions,
       cancellationPolicy: String(
         bus.cancellationPolicy ?? DEFAULT_CANCELLATION_POLICY
       ),
@@ -266,9 +284,9 @@ export default function FleetPage() {
     }
 
     setSubmittingCoach(true);
-    const amenities = AMENITY_PRESETS.filter((a) =>
-      coachForm.selectedAmenities.includes(a.code)
-    ).map((a) => ({ code: a.code, label: a.label }));
+    const amenities = coachForm.amenityOptions
+      .filter((a) => coachForm.selectedAmenities.includes(a.code))
+      .map((a) => ({ code: a.code, label: a.label }));
 
     const scalarPayload = {
       operatorId: coachForm.operatorId,

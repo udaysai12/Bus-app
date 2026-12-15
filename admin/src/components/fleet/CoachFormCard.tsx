@@ -1,7 +1,7 @@
 'use client';
 
-import React from 'react';
-import { Check, Plus, X } from 'lucide-react';
+import React, { useState } from 'react';
+import { Check, Pencil, Plus, RotateCcw, Trash2, X } from 'lucide-react';
 import { CustomSelect } from '@/components/ui/CustomSelect';
 import {
   AMENITY_PRESETS,
@@ -9,6 +9,7 @@ import {
   BUS_CATEGORIES,
   CoachFormValues,
   FLEET_FIELD_CLS,
+  saveStoredAmenityOptions,
 } from './types';
 
 interface CoachFormCardProps {
@@ -36,12 +37,95 @@ export function CoachFormCard({
   onCancelEdit,
   onSubmit,
 }: CoachFormCardProps) {
+  const [newAmenityLabel, setNewAmenityLabel] = useState('');
+  const [editingCode, setEditingCode] = useState<string | null>(null);
+  const [editingLabel, setEditingLabel] = useState('');
+
+  const amenityOptions =
+    values.amenityOptions.length > 0 ? values.amenityOptions : AMENITY_PRESETS;
+
   const toggleAmenity = (code: string) => {
     onChange((prev) => ({
       ...prev,
       selectedAmenities: prev.selectedAmenities.includes(code)
         ? prev.selectedAmenities.filter((c) => c !== code)
         : [...prev.selectedAmenities, code],
+    }));
+  };
+
+  const addAmenityOption = () => {
+    const label = newAmenityLabel.trim();
+    if (!label) return;
+    const baseCode = label
+      .toUpperCase()
+      .replace(/[^A-Z0-9]+/g, '_')
+      .replace(/^_+|_+$/g, '')
+      .slice(0, 28) || 'CUSTOM_OPTION';
+
+    const existingCodes = new Set(amenityOptions.map((o) => o.code));
+    let code = baseCode;
+    let suffix = 2;
+    while (existingCodes.has(code)) {
+      code = `${baseCode}_${suffix}`;
+      suffix += 1;
+    }
+
+    const nextOptions = [...amenityOptions, { code, label }];
+    saveStoredAmenityOptions(nextOptions);
+    onChange((prev) => ({
+      ...prev,
+      amenityOptions: nextOptions,
+      selectedAmenities: prev.selectedAmenities.includes(code)
+        ? prev.selectedAmenities
+        : [...prev.selectedAmenities, code],
+    }));
+    setNewAmenityLabel('');
+  };
+
+  const startEditOption = (code: string, currentLabel: string) => {
+    setEditingCode(code);
+    setEditingLabel(currentLabel);
+  };
+
+  const saveEditOption = () => {
+    const clean = editingLabel.trim();
+    if (!editingCode || !clean) return;
+    const nextOptions = amenityOptions.map((opt) =>
+      opt.code === editingCode ? { ...opt, label: clean } : opt
+    );
+    saveStoredAmenityOptions(nextOptions);
+    onChange((prev) => ({
+      ...prev,
+      amenityOptions: nextOptions,
+    }));
+    setEditingCode(null);
+    setEditingLabel('');
+  };
+
+  const deleteAmenityOption = (code: string) => {
+    const nextOptions = amenityOptions.filter((opt) => opt.code !== code);
+    saveStoredAmenityOptions(nextOptions);
+    if (editingCode === code) {
+      setEditingCode(null);
+      setEditingLabel('');
+    }
+    onChange((prev) => ({
+      ...prev,
+      amenityOptions: nextOptions,
+      selectedAmenities: prev.selectedAmenities.filter((c) => c !== code),
+    }));
+  };
+
+  const resetAmenityDefaults = () => {
+    saveStoredAmenityOptions(AMENITY_PRESETS);
+    setEditingCode(null);
+    setEditingLabel('');
+    onChange((prev) => ({
+      ...prev,
+      amenityOptions: AMENITY_PRESETS,
+      selectedAmenities: prev.selectedAmenities.filter((c) =>
+        AMENITY_PRESETS.some((p) => p.code === c)
+      ),
     }));
   };
 
@@ -332,28 +416,128 @@ export function CoachFormCard({
       </div>
 
       <div className="mt-4">
-        <label className="mb-2 block text-xs font-semibold text-[#555A60]">
-          Onboard Amenities
-        </label>
+        <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+          <label className="block text-xs font-semibold text-[#555A60]">
+            Onboard Amenities ({values.selectedAmenities.length} selected)
+          </label>
+          <button
+            type="button"
+            onClick={resetAmenityDefaults}
+            className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-[#E1E4E7] bg-[#F8F9FA] px-2.5 py-1 text-[11px] font-semibold text-[#555A60] transition hover:border-[#24272B] hover:text-[#24272B]"
+          >
+            <RotateCcw size={11} />
+            <span>Reset Defaults</span>
+          </button>
+        </div>
+
         <div className="flex flex-wrap gap-2">
-          {AMENITY_PRESETS.map((item) => {
+          {amenityOptions.map((item) => {
             const active = values.selectedAmenities.includes(item.code);
             return (
-              <button
+              <div
                 key={item.code}
-                type="button"
-                onClick={() => toggleAmenity(item.code)}
-                className={`inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-semibold transition ${
+                className={`inline-flex items-center overflow-hidden rounded-full border text-xs font-semibold transition ${
                   active
                     ? 'border-[#C62835] bg-[#C62835]/10 text-[#C62835]'
-                    : 'border-[#E1E4E7] bg-[#F3F4F5] text-[#555A60] hover:border-[#AEB3B8]'
+                    : 'border-[#E1E4E7] bg-[#F3F4F5] text-[#555A60]'
                 }`}
               >
-                {active && <Check size={13} />}
-                <span>{item.label}</span>
-              </button>
+                <button
+                  type="button"
+                  onClick={() => toggleAmenity(item.code)}
+                  className="inline-flex cursor-pointer items-center gap-1.5 border-0 bg-transparent py-1.5 pl-3 pr-2 text-inherit"
+                >
+                  {active && <Check size={13} />}
+                  <span>{item.label}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => startEditOption(item.code, item.label)}
+                  title={`Edit ${item.label}`}
+                  aria-label={`Edit ${item.label}`}
+                  className="inline-flex cursor-pointer items-center justify-center border-0 border-l border-current/15 bg-transparent px-1.5 py-1.5 text-inherit opacity-70 transition hover:opacity-100"
+                >
+                  <Pencil size={11} />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => deleteAmenityOption(item.code)}
+                  title={`Delete ${item.label}`}
+                  aria-label={`Delete ${item.label}`}
+                  className="inline-flex cursor-pointer items-center justify-center border-0 border-l border-current/15 bg-transparent py-1.5 pl-1.5 pr-2.5 text-inherit opacity-70 transition hover:text-[#C62835] hover:opacity-100"
+                >
+                  <Trash2 size={11} />
+                </button>
+              </div>
             );
           })}
+        </div>
+
+        {editingCode && (
+          <div className="mt-2.5 flex flex-wrap items-center gap-2 rounded-2xl border border-[#C62835]/30 bg-[#FFF5F5] p-2.5">
+            <span className="text-[11px] font-bold text-[#C62835]">Edit option:</span>
+            <input
+              type="text"
+              value={editingLabel}
+              onChange={(e) => setEditingLabel(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault();
+                  saveEditOption();
+                } else if (e.key === 'Escape') {
+                  setEditingCode(null);
+                  setEditingLabel('');
+                }
+              }}
+              placeholder="Option name"
+              className="min-w-0 flex-1 rounded-xl border border-[#E1E4E7] bg-white px-3 py-1.5 text-xs font-medium text-[#24272B] outline-none focus:border-[#C62835]"
+            />
+            <button
+              type="button"
+              onClick={saveEditOption}
+              disabled={!editingLabel.trim()}
+              className="inline-flex cursor-pointer items-center gap-1 rounded-full border-0 bg-[#C62835] px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-50"
+            >
+              <Check size={12} />
+              <span>Save</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setEditingCode(null);
+                setEditingLabel('');
+              }}
+              className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-[#E1E4E7] bg-white px-3 py-1.5 text-xs font-semibold text-[#555A60]"
+            >
+              <X size={12} />
+              <span>Cancel</span>
+            </button>
+          </div>
+        )}
+
+        <div className="mt-2.5 flex flex-col gap-2 sm:flex-row sm:items-center">
+          <input
+            type="text"
+            value={newAmenityLabel}
+            onChange={(e) => setNewAmenityLabel(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                e.preventDefault();
+                addAmenityOption();
+              }
+            }}
+            placeholder="Add new option (e.g. Personal TV, SOS Button, Snacks)..."
+            className={`${FLEET_FIELD_CLS} sm:flex-1`}
+          />
+          <button
+            type="button"
+            onClick={addAmenityOption}
+            disabled={!newAmenityLabel.trim()}
+            className="inline-flex shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-full border border-[#24272B] bg-[#24272B] px-4 py-2.5 text-xs font-semibold text-white transition hover:bg-[#C62835] hover:border-[#C62835] disabled:cursor-not-allowed disabled:opacity-45"
+          >
+            <Plus size={14} />
+            <span>Add Option</span>
+          </button>
         </div>
       </div>
 

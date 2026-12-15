@@ -8,6 +8,7 @@ import 'package:lsd_travels/app/routes/app_router.dart';
 import 'package:lsd_travels/app/routes/route_names.dart';
 import 'package:lsd_travels/core/di/injection_container.dart';
 import 'package:lsd_travels/core/network/dio_client.dart';
+import 'package:lsd_travels/core/services/destination_alert_service.dart';
 import 'package:lsd_travels/core/theme/app_theme.dart';
 import 'package:lsd_travels/features/authentication/authentication.dart';
 import 'package:lsd_travels/features/booking_confirmation/booking_confirmation.dart';
@@ -276,6 +277,36 @@ void main() {
       ],
       passengers: remainingList,
       remainingPassengers: remainingList,
+      luggageTags: const [
+        ConductorLuggageTagItem(
+          id: 'lug-1',
+          bookingId: 'bk-2',
+          scheduleId: 'sch-1',
+          tagCode: 'LUG-LSD2222222-ABC1',
+          description: 'Blue Suitcase',
+          status: 'CHECKED_IN',
+          pnr: 'LSD2222222',
+          passengerName: 'Vikram Nair',
+          seatNumbers: ['L2'],
+          contactPhone: '+919876543210',
+          boardingPointName: 'Gachibowli',
+          droppingPointName: 'Silk Board',
+        ),
+        ConductorLuggageTagItem(
+          id: 'lug-2',
+          bookingId: 'bk-1',
+          scheduleId: 'sch-1',
+          tagCode: 'LUG-LSD1111111-XYZ2',
+          description: 'Cabin Backpack',
+          status: 'LOADED',
+          pnr: 'LSD1111111',
+          passengerName: 'Asha Rao',
+          seatNumbers: ['L1'],
+          contactPhone: '+919876500000',
+          boardingPointName: 'Miyapur',
+          droppingPointName: 'Majestic',
+        ),
+      ],
     );
 
     final fakeState = ConductorState(trips: trips, overview: overview);
@@ -327,11 +358,19 @@ void main() {
     expect(find.text('L1'), findsOneWidget);
     expect(find.text('L2'), findsOneWidget);
 
-    // Switch to Remaining tab and verify passenger contact & actions
-    await tester.tap(find.text('Remaining').last);
+    // Switch to People tab and verify passenger contact & actions
+    await tester.tap(find.text('People'));
     await tester.pumpAndSettle();
     expect(find.textContaining('Vikram Nair'), findsOneWidget);
     expect(find.textContaining('Gachibowli'), findsOneWidget);
+
+    // Switch to Luggage tab and verify multi-status luggage tags
+    await tester.tap(find.text('Luggage'));
+    await tester.pumpAndSettle();
+    expect(find.text('LUG-LSD2222222-ABC1'), findsOneWidget);
+    expect(find.text('Blue Suitcase'), findsOneWidget);
+    expect(find.text('Load in Bay'), findsOneWidget);
+    expect(find.text('Mark Claimed'), findsOneWidget);
   });
 
   testWidgets('TicketQrCard renders QR image & TripChatScreen loads and sends messages',
@@ -387,6 +426,36 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('I am at Gate 2'), findsOneWidget);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light(),
+          home: Scaffold(
+            body: Builder(
+              builder: (ctx) => ElevatedButton(
+                onPressed: () => DestinationAlertService.showAlertDialog(
+                  context: ctx,
+                  mode: 'REACHED',
+                  title: 'Destination Reached: Silk Board',
+                  body: 'Garuda Sleeper arrived at Silk Board',
+                  stopName: 'Silk Board',
+                  pnr: 'LSD7788990',
+                  busLabel: 'Garuda Sleeper • TS09AB1234',
+                ),
+                child: const Text('Open Dest Alert'),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Open Dest Alert'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('DESTINATION REACHED'), findsOneWidget);
+      expect(find.text('Silk Board'), findsOneWidget);
+      expect(find.text('Vibrate'), findsOneWidget);
+      await tester.tap(find.text('Got it'));
+      await tester.pumpAndSettle();
     } finally {
       sl.unregister<ConductorRepository>();
       sl.registerSingleton<ConductorRepository>(prevRepo);

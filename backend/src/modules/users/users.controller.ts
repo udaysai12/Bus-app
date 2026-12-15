@@ -71,3 +71,24 @@ export async function applyReferral(req: Request, res: Response, next: NextFunct
     next(err);
   }
 }
+
+export async function registerFcmToken(
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  try {
+    const token =
+      typeof req.body.fcmToken === 'string' && req.body.fcmToken.trim().length > 0
+        ? req.body.fcmToken.trim()
+        : null;
+    const data = await usersService.updateMyFcmToken(req.user!.sub, token);
+    sendSuccess(
+      res,
+      data,
+      token ? 'Device FCM token registered' : 'Device FCM token cleared'
+    );
+  } catch (err) {
+    next(err);
+  }
+}

@@ -387,3 +387,17 @@ export function emitTripIncident(
   io.to(`schedule:${scheduleId}`).emit('trip:incident', incident);
   io.to(`conductor:${scheduleId}`).emit('trip:incident', incident);
 }
+
+export function emitDestinationAlert(
+  userId: string,
+  scheduleId: string,
+  payload: Record<string, unknown>
+): void {
+  if (!io) return;
+  if (userId) {
+    io.to(`user:${userId}`).emit('trip:destination_alert', payload);
+  }
+  if (scheduleId) {
+    io.to(`schedule:${scheduleId}`).emit('trip:destination_alert', payload);
+  }
+}

@@ -38,6 +38,7 @@ class _ConductorTripDetailScreenState
   late final ConductorNotifier _conductorNotifier;
   MobileScannerController? _scannerCtrl;
   String _manifestFilter = 'REMAINING'; // REMAINING | BOARDED | ALL
+  String _luggageFilter = 'ALL'; // ALL | CHECKED_IN | LOADED | CLAIMED | LOST_FOUND
   String? _lastScannedRaw;
   DateTime? _lastScanAt;
   bool _showingVerifyOverlay = false;
@@ -85,6 +86,41 @@ class _ConductorTripDetailScreenState
     }
 
     try {
+      if (code.toUpperCase().startsWith('LUG-')) {
+        final tag = await ref.read(conductorProvider.notifier).verifyLuggageQr(
+              scheduleId: widget.scheduleId,
+              tagCode: code,
+            );
+        if (!mounted) return;
+        if (tag != null) {
+          _manualCodeCtrl.clear();
+          _showingVerifyOverlay = true;
+          try {
+            await _showLuggageVerificationDialog(tag);
+          } finally {
+            _lastScanAt = DateTime.now();
+            _showingVerifyOverlay = false;
+          }
+          _isScanLocked = false;
+          if (mounted && widget.enableCameraScanner && _scannerCtrl != null) {
+            unawaited(_scannerCtrl!.start());
+          }
+        } else {
+          ShowSnackBar.error(
+            ref.read(conductorProvider).verifyError ?? 'Invalid luggage tag code',
+          );
+          _resumeScanTimer?.cancel();
+          _resumeScanTimer = Timer(const Duration(milliseconds: 1400), () {
+            if (!mounted) return;
+            _isScanLocked = false;
+            if (widget.enableCameraScanner && _scannerCtrl != null) {
+              unawaited(_scannerCtrl!.start());
+            }
+          });
+        }
+        return;
+      }
+
       final ok = await ref.read(conductorProvider.notifier).verifyQr(
             scheduleId: widget.scheduleId,
             code: code,
@@ -419,7 +455,7 @@ class _ConductorTripDetailScreenState
     final scheme = Theme.of(context).colorScheme;
 
     return DefaultTabController(
-      length: 3,
+      length: 4,
       child: CommonScaffold(
         appBar: CommonAppBar(
           title: overview != null
@@ -429,6 +465,12 @@ class _ConductorTripDetailScreenState
               ? '${overview.busName} (${overview.busNumber})'
               : null,
           actions: [
+            if (overview != null)
+              IconButton(
+                tooltip: 'Destination Alert',
+                onPressed: () => _openDestinationAlertDialog(overview),
+                icon: const Icon(Icons.notifications_active_outlined),
+              ),
             IconButton(
               tooltip: 'Shift Cash Summary',
               onPressed: _showShiftCloseSummary,
@@ -459,10 +501,13 @@ class _ConductorTripDetailScreenState
                         child: const TabBar(
                           indicatorColor: AppColors.accentRed,
                           labelColor: AppColors.accentRed,
+                          labelPadding: EdgeInsets.symmetric(horizontal: 4),
+                          labelStyle: TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
                           tabs: [
                             Tab(icon: Icon(Icons.qr_code_scanner_rounded, size: 18), text: 'QR Verify'),
                             Tab(icon: Icon(Icons.event_seat_rounded, size: 18), text: 'Seat Map'),
-                            Tab(icon: Icon(Icons.people_alt_outlined, size: 18), text: 'Remaining'),
+                            Tab(icon: Icon(Icons.people_alt_outlined, size: 18), text: 'People'),
+                            Tab(icon: Icon(Icons.luggage_outlined, size: 18), text: 'Luggage'),
                           ],
                         ),
                       ),
@@ -472,6 +517,7 @@ class _ConductorTripDetailScreenState
                             _buildQrVerifyTab(state, scheme),
                             _buildSeatMapTab(overview, state.activeDeck, scheme),
                             _buildManifestTab(overview, scheme),
+                            _buildLuggageTab(overview, scheme),
                           ],
                         ),
                       ),
@@ -552,7 +598,7 @@ class _ConductorTripDetailScreenState
           ),
         const SizedBox(height: 14),
         Text(
-          'Scan Passenger E-Ticket QR or Enter PNR',
+          'Scan Passenger Ticket QR, Luggage QR (LUG-...), or Enter PNR',
           style: Theme.of(context).textTheme.titleMedium,
         ),
         const SizedBox(height: 8),
@@ -564,7 +610,7 @@ class _ConductorTripDetailScreenState
                 textCapitalization: TextCapitalization.characters,
                 onSubmitted: _submitCode,
                 decoration: InputDecoration(
-                  hintText: 'Enter PNR or paste QR token',
+                  hintText: 'Enter PNR, LUG-... tag, or QR token',
                   filled: true,
                   fillColor: scheme.surface,
                   border: OutlineInputBorder(
@@ -883,6 +929,438 @@ class _ConductorTripDetailScreenState
                                       ),
                                   child: const Text(
                                     'No-Show',
+                                    style: TextStyle(color: AppColors.error),
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    );
+                  },
+                ),
+        ),
+      ],
+    );
+  }
+
+  String _luggageStatusLabel(String status) {
+    switch (status.toUpperCase()) {
+      case 'LOADED':
+        return 'LOADED IN BAY';
+      case 'CLAIMED':
+        return 'CLAIMED';
+      case 'LOST_FOUND':
+        return 'LOST & FOUND';
+      default:
+        return 'READY TO LOAD';
+    }
+  }
+
+  Color _luggageStatusColor(String status) {
+    switch (status.toUpperCase()) {
+      case 'LOADED':
+        return const Color(0xFF0284C7);
+      case 'CLAIMED':
+        return AppColors.success;
+      case 'LOST_FOUND':
+        return AppColors.error;
+      default:
+        return AppColors.warning;
+    }
+  }
+
+  Future<void> _openDestinationAlertDialog(ConductorTripOverview overview) async {
+    final stopCtrl = TextEditingController(text: overview.destinationCity);
+    final msgCtrl = TextEditingController();
+    var mode = 'REACHED';
+
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          title: const Text('Destination Alert (Vibration)'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              DropdownButtonFormField<String>(
+                initialValue: mode,
+                decoration: const InputDecoration(labelText: 'Alert Type'),
+                items: const [
+                  DropdownMenuItem(
+                    value: 'REACHED',
+                    child: Text('Destination Reached (Arrived)'),
+                  ),
+                  DropdownMenuItem(
+                    value: 'APPROACHING',
+                    child: Text('Approaching Stop (Wake-Up)'),
+                  ),
+                ],
+                onChanged: (v) => setDialogState(() => mode = v ?? 'REACHED'),
+              ),
+              const SizedBox(height: 8),
+              TextField(
+                controller: stopCtrl,
+                decoration: const InputDecoration(labelText: 'Stop / City Name'),
+              ),
+              const SizedBox(height: 8),
+              TextField(
+                controller: msgCtrl,
+                maxLines: 2,
+                decoration: const InputDecoration(
+                  labelText: 'Custom Message (Optional)',
+                ),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+            FilledButton.icon(
+              style: FilledButton.styleFrom(backgroundColor: AppColors.success),
+              onPressed: () async {
+                Navigator.pop(ctx);
+                final count = await ref.read(conductorProvider.notifier).sendDestinationAlert(
+                      scheduleId: widget.scheduleId,
+                      mode: mode,
+                      stopName: stopCtrl.text.trim(),
+                      message: msgCtrl.text.trim(),
+                    );
+                if (!mounted) return;
+                if (count != null) {
+                  ShowSnackBar.success(
+                    'Destination alert + vibration sent to $count passenger(s)',
+                  );
+                } else {
+                  ShowSnackBar.error(
+                    ref.read(conductorProvider).errorMessage ??
+                        'Could not send destination alert',
+                  );
+                }
+              },
+              icon: const Icon(Icons.notifications_active_rounded, size: 17),
+              label: const Text('Send Alert'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _setLuggageStatus(ConductorLuggageTagItem tag, String nextStatus) async {
+    final ok = await ref.read(conductorProvider.notifier).updateLuggageStatus(
+          scheduleId: widget.scheduleId,
+          luggageTagId: tag.id,
+          status: nextStatus,
+        );
+    if (!mounted) return;
+    if (ok) {
+      ShowSnackBar.success('Luggage ${tag.tagCode} marked ${_luggageStatusLabel(nextStatus)}');
+    } else {
+      ShowSnackBar.error(
+        ref.read(conductorProvider).errorMessage ?? 'Could not update luggage status',
+      );
+    }
+  }
+
+  Future<void> _showLuggageVerificationDialog(ConductorLuggageTagItem tag) async {
+    final statusColor = _luggageStatusColor(tag.status);
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Row(
+          children: [
+            Icon(Icons.luggage_rounded, color: statusColor),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                tag.tagCode,
+                style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
+              ),
+            ),
+          ],
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+              decoration: BoxDecoration(
+                color: statusColor.withValues(alpha: 0.14),
+                borderRadius: BorderRadius.circular(999),
+              ),
+              child: Text(
+                _luggageStatusLabel(tag.status),
+                style: TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w800,
+                  color: statusColor,
+                ),
+              ),
+            ),
+            const SizedBox(height: 10),
+            Text(
+              tag.description,
+              style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              'Passenger: ${tag.passengerName} (${tag.seatNumbers.join(', ')})',
+              style: const TextStyle(fontSize: 13),
+            ),
+            Text('PNR: ${tag.pnr}', style: const TextStyle(fontSize: 13)),
+            Text(
+              'Drop at: ${tag.droppingPointName}',
+              style: const TextStyle(fontSize: 13),
+            ),
+          ],
+        ),
+        actions: [
+          if (tag.contactPhone.isNotEmpty)
+            TextButton.icon(
+              onPressed: () {
+                Navigator.pop(ctx);
+                _callPassenger(tag.contactPhone);
+              },
+              icon: const Icon(Icons.call_outlined, size: 17),
+              label: const Text('Call'),
+            ),
+          if (tag.status != 'LOST_FOUND' && tag.status != 'CLAIMED')
+            TextButton(
+              onPressed: () async {
+                Navigator.pop(ctx);
+                await _setLuggageStatus(tag, 'LOST_FOUND');
+              },
+              child: const Text(
+                'Lost & Found',
+                style: TextStyle(color: AppColors.error),
+              ),
+            ),
+          if (tag.status == 'CHECKED_IN')
+            FilledButton.icon(
+              onPressed: () async {
+                Navigator.pop(ctx);
+                await _setLuggageStatus(tag, 'LOADED');
+              },
+              style: FilledButton.styleFrom(backgroundColor: const Color(0xFF0284C7)),
+              icon: const Icon(Icons.inventory_2_outlined, size: 17),
+              label: const Text('Load in Bay'),
+            )
+          else if (tag.status == 'LOADED' || tag.status == 'LOST_FOUND')
+            FilledButton.icon(
+              onPressed: () async {
+                Navigator.pop(ctx);
+                await _setLuggageStatus(tag, 'CLAIMED');
+              },
+              style: FilledButton.styleFrom(backgroundColor: AppColors.success),
+              icon: const Icon(Icons.verified_outlined, size: 17),
+              label: const Text('Mark Claimed'),
+            )
+          else
+            FilledButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('Done'),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildLuggageTab(ConductorTripOverview overview, ColorScheme scheme) {
+    final allTags = overview.luggageTags;
+    final filtered = _luggageFilter == 'ALL'
+        ? allTags
+        : allTags.where((t) => t.status == _luggageFilter).toList();
+
+    final toLoadCount = allTags.where((t) => t.status == 'CHECKED_IN').length;
+    final inBayCount = allTags.where((t) => t.status == 'LOADED').length;
+    final claimedCount = allTags.where((t) => t.status == 'CLAIMED').length;
+    final lostCount = allTags.where((t) => t.status == 'LOST_FOUND').length;
+
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+          child: SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: [
+                ChoiceChip(
+                  label: Text('All (${allTags.length})'),
+                  selected: _luggageFilter == 'ALL',
+                  onSelected: (_) => setState(() => _luggageFilter = 'ALL'),
+                ),
+                const SizedBox(width: 8),
+                ChoiceChip(
+                  label: Text('To Load ($toLoadCount)'),
+                  selected: _luggageFilter == 'CHECKED_IN',
+                  onSelected: (_) => setState(() => _luggageFilter = 'CHECKED_IN'),
+                ),
+                const SizedBox(width: 8),
+                ChoiceChip(
+                  label: Text('In Bay ($inBayCount)'),
+                  selected: _luggageFilter == 'LOADED',
+                  onSelected: (_) => setState(() => _luggageFilter = 'LOADED'),
+                ),
+                const SizedBox(width: 8),
+                ChoiceChip(
+                  label: Text('Claimed ($claimedCount)'),
+                  selected: _luggageFilter == 'CLAIMED',
+                  onSelected: (_) => setState(() => _luggageFilter = 'CLAIMED'),
+                ),
+                const SizedBox(width: 8),
+                ChoiceChip(
+                  label: Text('Lost ($lostCount)'),
+                  selected: _luggageFilter == 'LOST_FOUND',
+                  onSelected: (_) => setState(() => _luggageFilter = 'LOST_FOUND'),
+                ),
+              ],
+            ),
+          ),
+        ),
+        Expanded(
+          child: filtered.isEmpty
+              ? Center(
+                  child: Padding(
+                    padding: const EdgeInsets.all(24),
+                    child: Text(
+                      allTags.isEmpty
+                          ? 'No passenger luggage tags registered yet. Ask passengers to tap "Luggage QR" in My Bookings or scan a LUG-... tag.'
+                          : 'No luggage tags match this status filter.',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(color: scheme.onSurfaceVariant),
+                    ),
+                  ),
+                )
+              : ListView.separated(
+                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
+                  itemCount: filtered.length,
+                  separatorBuilder: (_, __) => const SizedBox(height: 10),
+                  itemBuilder: (context, idx) {
+                    final tag = filtered[idx];
+                    final statusColor = _luggageStatusColor(tag.status);
+                    return Container(
+                      padding: const EdgeInsets.all(14),
+                      decoration: BoxDecoration(
+                        color: scheme.surface,
+                        borderRadius: BorderRadius.circular(18),
+                        border: Border.all(color: scheme.outline),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 9,
+                                  vertical: 4,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: AppColors.primaryCharcoal,
+                                  borderRadius: BorderRadius.circular(8),
+                                ),
+                                child: Text(
+                                  tag.tagCode,
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontWeight: FontWeight.w800,
+                                    fontSize: 11.5,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Text(
+                                  tag.description,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.w700,
+                                    fontSize: 14,
+                                  ),
+                                ),
+                              ),
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 8,
+                                  vertical: 3,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: statusColor.withValues(alpha: 0.14),
+                                  borderRadius: BorderRadius.circular(999),
+                                ),
+                                child: Text(
+                                  _luggageStatusLabel(tag.status),
+                                  style: TextStyle(
+                                    fontSize: 10,
+                                    fontWeight: FontWeight.w800,
+                                    color: statusColor,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 6),
+                          Text(
+                            '${tag.passengerName} • Seats: ${tag.seatNumbers.join(', ')} • PNR ${tag.pnr}',
+                            style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            'Drop: ${tag.droppingPointName}',
+                            style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant),
+                          ),
+                          const SizedBox(height: 10),
+                          Wrap(
+                            spacing: 8,
+                            runSpacing: 6,
+                            children: [
+                              if (tag.status == 'CHECKED_IN')
+                                FilledButton.icon(
+                                  onPressed: () => _setLuggageStatus(tag, 'LOADED'),
+                                  style: FilledButton.styleFrom(
+                                    backgroundColor: const Color(0xFF0284C7),
+                                    visualDensity: VisualDensity.compact,
+                                  ),
+                                  icon: const Icon(Icons.inventory_2_outlined, size: 15),
+                                  label: const Text('Load in Bay'),
+                                ),
+                              if (tag.status == 'LOADED' || tag.status == 'LOST_FOUND')
+                                FilledButton.icon(
+                                  onPressed: () => _setLuggageStatus(tag, 'CLAIMED'),
+                                  style: FilledButton.styleFrom(
+                                    backgroundColor: AppColors.success,
+                                    visualDensity: VisualDensity.compact,
+                                  ),
+                                  icon: const Icon(Icons.verified_outlined, size: 15),
+                                  label: const Text('Mark Claimed'),
+                                ),
+                              if (tag.contactPhone.isNotEmpty)
+                                OutlinedButton.icon(
+                                  onPressed: () => _callPassenger(tag.contactPhone),
+                                  style: OutlinedButton.styleFrom(
+                                    visualDensity: VisualDensity.compact,
+                                  ),
+                                  icon: const Icon(Icons.call_outlined, size: 15),
+                                  label: const Text('Call'),
+                                ),
+                              OutlinedButton.icon(
+                                onPressed: () => _openChat(
+                                  bookingId: tag.bookingId,
+                                  pnr: tag.pnr,
+                                  passengerName: tag.passengerName,
+                                ),
+                                style: OutlinedButton.styleFrom(
+                                  visualDensity: VisualDensity.compact,
+                                ),
+                                icon: const Icon(Icons.chat_bubble_outline_rounded, size: 15),
+                                label: const Text('Chat'),
+                              ),
+                              if (tag.status != 'LOST_FOUND' && tag.status != 'CLAIMED')
+                                TextButton(
+                                  onPressed: () => _setLuggageStatus(tag, 'LOST_FOUND'),
+                                  child: const Text(
+                                    'Lost & Found',
                                     style: TextStyle(color: AppColors.error),
                                   ),
                                 ),

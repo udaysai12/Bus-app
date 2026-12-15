@@ -238,6 +238,7 @@ class ConductorTripOverview {
     required this.seats,
     required this.passengers,
     required this.remainingPassengers,
+    this.luggageTags = const [],
   });
 
   final String scheduleId;
@@ -255,6 +256,7 @@ class ConductorTripOverview {
   final List<ConductorSeatItem> seats;
   final List<ConductorPassengerItem> passengers;
   final List<ConductorPassengerItem> remainingPassengers;
+  final List<ConductorLuggageTagItem> luggageTags;
 
   factory ConductorTripOverview.fromJson(Map<String, dynamic> json) {
     final sch = json['schedule'] as Map<String, dynamic>? ?? const {};
@@ -271,6 +273,10 @@ class ConductorTripOverview {
     final remaining = (json['remainingPassengers'] as List<dynamic>? ?? const [])
         .whereType<Map<String, dynamic>>()
         .map(ConductorPassengerItem.fromJson)
+        .toList();
+    final luggageTags = (json['luggageTags'] as List<dynamic>? ?? const [])
+        .whereType<Map<String, dynamic>>()
+        .map(ConductorLuggageTagItem.fromJson)
         .toList();
 
     return ConductorTripOverview(
@@ -293,6 +299,72 @@ class ConductorTripOverview {
       seats: seats,
       passengers: passengers,
       remainingPassengers: remaining,
+      luggageTags: luggageTags,
+    );
+  }
+}
+
+class ConductorLuggageTagItem {
+  const ConductorLuggageTagItem({
+    required this.id,
+    required this.bookingId,
+    required this.scheduleId,
+    required this.tagCode,
+    required this.description,
+    required this.status,
+    required this.pnr,
+    required this.passengerName,
+    required this.contactPhone,
+    required this.seatNumbers,
+    required this.boardingPointName,
+    required this.droppingPointName,
+    this.notes,
+    this.recommendedAction,
+    this.loadedAt,
+    this.claimedAt,
+  });
+
+  final String id;
+  final String bookingId;
+  final String scheduleId;
+  final String tagCode;
+  final String description;
+  final String status;
+  final String pnr;
+  final String passengerName;
+  final String contactPhone;
+  final List<String> seatNumbers;
+  final String boardingPointName;
+  final String droppingPointName;
+  final String? notes;
+  final String? recommendedAction;
+  final DateTime? loadedAt;
+  final DateTime? claimedAt;
+
+  factory ConductorLuggageTagItem.fromJson(Map<String, dynamic> json) {
+    return ConductorLuggageTagItem(
+      id: json['id']?.toString() ?? '',
+      bookingId: json['bookingId']?.toString() ?? '',
+      scheduleId: json['scheduleId']?.toString() ?? '',
+      tagCode: json['tagCode']?.toString() ?? '',
+      description: json['description']?.toString() ?? 'Checked Baggage',
+      status: json['status']?.toString() ?? 'CHECKED_IN',
+      pnr: json['pnr']?.toString() ?? '',
+      passengerName: json['passengerName']?.toString() ?? 'Traveler',
+      contactPhone: json['contactPhone']?.toString() ?? '',
+      seatNumbers: (json['seatNumbers'] as List<dynamic>? ?? const [])
+          .map((e) => e.toString())
+          .toList(),
+      boardingPointName: json['boardingPointName']?.toString() ?? '',
+      droppingPointName: json['droppingPointName']?.toString() ?? '',
+      notes: json['notes']?.toString(),
+      recommendedAction: json['recommendedAction']?.toString(),
+      loadedAt: json['loadedAt'] != null
+          ? DateTime.tryParse(json['loadedAt'].toString())?.toLocal()
+          : null,
+      claimedAt: json['claimedAt'] != null
+          ? DateTime.tryParse(json['claimedAt'].toString())?.toLocal()
+          : null,
     );
   }
 }

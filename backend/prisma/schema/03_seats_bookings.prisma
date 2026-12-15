@@ -210,13 +210,17 @@ model JourneyShare {
 }
 
 model LuggageTag {
-  id          String   @id @default(uuid())
-  bookingId   String   @map("booking_id")
-  scheduleId  String   @map("schedule_id")
-  tagCode     String   @unique @map("tag_code")
-  description String?
-  status      String   @default("CHECKED_IN")
-  createdAt   DateTime @default(now()) @map("created_at")
+  id              String    @id @default(uuid())
+  bookingId       String    @map("booking_id")
+  scheduleId      String    @map("schedule_id")
+  tagCode         String    @unique @map("tag_code")
+  description     String?
+  status          String    @default("CHECKED_IN")
+  notes           String?
+  handledByUserId String?   @map("handled_by_user_id")
+  loadedAt        DateTime? @map("loaded_at")
+  claimedAt       DateTime? @map("claimed_at")
+  createdAt       DateTime  @default(now()) @map("created_at")
 
   booking Booking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
 

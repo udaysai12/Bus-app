@@ -284,3 +284,15 @@ export async function applyReferralCode(userId: string, referralCode: string) {
 
   return getMyLoyaltySummary(userId);
 }
+
+export async function updateMyFcmToken(userId: string, fcmToken: string | null) {
+  const user = await prisma.user.findFirst({ where: { id: userId, deletedAt: null } });
+  if (!user) throw new NotFoundError('User not found');
+
+  await prisma.user.update({
+    where: { id: userId },
+    data: { fcmToken: fcmToken ? fcmToken.trim() : null },
+  });
+
+  return { registered: Boolean(fcmToken) };
+}

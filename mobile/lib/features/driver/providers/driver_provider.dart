@@ -135,4 +135,25 @@ class DriverNotifier extends Notifier<DriverState> {
       state = state.copyWith(isActing: false);
     }
   }
+
+  Future<int?> sendDestinationAlert({
+    required String scheduleId,
+    String mode = 'REACHED',
+    String? stopName,
+    String? message,
+  }) async {
+    state = state.copyWith(isActing: true);
+    try {
+      return await _repo.sendDestinationAlert(
+        scheduleId: scheduleId,
+        mode: mode,
+        stopName: stopName,
+        message: message,
+      );
+    } catch (_) {
+      return null;
+    } finally {
+      state = state.copyWith(isActing: false);
+    }
+  }
 }

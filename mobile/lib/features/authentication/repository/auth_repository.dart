@@ -1,8 +1,10 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 import '../../../core/network/api_endpoints.dart';
 import '../../../core/network/dio_client.dart';
 import '../../../core/network/socket_service.dart';
+import '../../../core/services/fcm_push_service.dart';
 import '../../../core/storage/secure_storage.dart';
 import '../models/user_model.dart';
 
@@ -105,6 +107,7 @@ class AuthRepository {
         cacheTtl: const Duration(minutes: 10),
       );
       _socket.connect(accessToken: token);
+      unawaited(FcmPushService.syncTokenWithBackend());
       return UserModel.fromJson(res['data'] as Map<String, dynamic>);
     } catch (_) {
       return null;
@@ -137,6 +140,7 @@ class AuthRepository {
 
   Future<void> logout() async {
     final refreshToken = await _secureStorage.getRefreshToken();
+    await FcmPushService.syncTokenWithBackend(clear: true);
     try {
       await _dio.post(ApiEndpoints.logout, data: {'refreshToken': refreshToken});
     } catch (_) {
@@ -162,6 +166,7 @@ class AuthRepository {
       refreshToken: tokens['refreshToken'] as String,
     );
     _socket.connect(accessToken: accessToken);
+    unawaited(FcmPushService.syncTokenWithBackend());
     return UserModel.fromJson(data['user'] as Map<String, dynamic>);
   }
 }

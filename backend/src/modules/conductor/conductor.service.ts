@@ -141,7 +141,7 @@ export async function getTripOverview(conductorId: string, scheduleId: string) {
   if (!schedule) throw new NotFoundError('Bus schedule not found');
 
   const now = new Date();
-  const [bookingSeats, activeReservations] = await Promise.all([
+  const [bookingSeats, activeReservations, rawLuggageTags] = await Promise.all([
     prisma.bookingSeat.findMany({
       where: { scheduleId, status: BookingSeatStatus.CONFIRMED },
       include: {
@@ -158,6 +158,23 @@ export async function getTripOverview(conductorId: string, scheduleId: string) {
     prisma.seatReservation.findMany({
       where: { scheduleId, status: ReservationStatus.ACTIVE, expiresAt: { gt: now } },
       select: { seatId: true, expiresAt: true },
+    }),
+    prisma.luggageTag.findMany({
+      where: { scheduleId },
+      include: {
+        booking: {
+          include: {
+            boardingPoint: true,
+            droppingPoint: true,
+            passengers: true,
+            seats: {
+              where: { status: BookingSeatStatus.CONFIRMED },
+              include: { seat: true },
+            },
+          },
+        },
+      },
+      orderBy: { createdAt: 'desc' },
     }),
   ]);
 
@@ -246,6 +263,27 @@ export async function getTripOverview(conductorId: string, scheduleId: string) {
   const heldCount = seats.filter((s) => s.conductorStatus === 'LOCKED').length;
   const availableCount = seats.filter((s) => s.conductorStatus === 'AVAILABLE').length;
 
+  const luggageTags = rawLuggageTags
+    .filter((t) => isBookingActiveForManifest(t.booking.status))
+    .map((t) => ({
+      id: t.id,
+      bookingId: t.bookingId,
+      scheduleId: t.scheduleId,
+      tagCode: t.tagCode,
+      description: t.description ?? 'Checked Baggage',
+      status: t.status,
+      notes: t.notes,
+      loadedAt: t.loadedAt,
+      claimedAt: t.claimedAt,
+      createdAt: t.createdAt,
+      pnr: t.booking.pnr,
+      passengerName: t.booking.passengers[0]?.fullName ?? 'Traveler',
+      contactPhone: t.booking.contactPhone,
+      seatNumbers: t.booking.seats.map((s) => s.seat.seatNumber),
+      boardingPointName: t.booking.boardingPoint.name,
+      droppingPointName: t.booking.droppingPoint.name,
+    }));
+
   return {
     schedule: {
       id: schedule.id,
@@ -277,6 +315,7 @@ export async function getTripOverview(conductorId: string, scheduleId: string) {
     seats,
     passengers,
     remainingPassengers,
+    luggageTags,
   };
 }
 
@@ -730,4 +769,127 @@ export async function syncOfflineEvents(
   }
 
   return { synced: results };
+}
+
+export async function verifyLuggageQr(
+  conductorId: string,
+  input: { scheduleId: string; tagCode: string }
+) {
+  await assertConductorAssigned(conductorId, input.scheduleId);
+
+  const normalized = input.tagCode.trim().toUpperCase();
+  const tag = await prisma.luggageTag.findUnique({
+    where: { tagCode: normalized },
+    include: {
+      booking: {
+        include: {
+          passengers: true,
+          boardingPoint: true,
+          droppingPoint: true,
+          seats: {
+            where: { status: BookingSeatStatus.CONFIRMED },
+            include: { seat: true },
+          },
+        },
+      },
+    },
+  });
+
+  if (!tag) {
+    throw new NotFoundError(`Luggage tag "${normalized}" not found`, 'LUGGAGE_TAG_NOT_FOUND');
+  }
+  if (tag.scheduleId !== input.scheduleId) {
+    throw new BadRequestError(
+      'This luggage tag belongs to a different bus or departure',
+      'LUGGAGE_WRONG_TRIP'
+    );
+  }
+  if (!isBookingActiveForManifest(tag.booking.status)) {
+    throw new BadRequestError(
+      'Associated booking is cancelled or not confirmed',
+      'LUGGAGE_BOOKING_INACTIVE'
+    );
+  }
+
+  const recommendedAction =
+    tag.status === 'CHECKED_IN'
+      ? 'LOADED'
+      : tag.status === 'LOADED'
+        ? 'CLAIMED'
+        : null;
+
+  return {
+    id: tag.id,
+    tagCode: tag.tagCode,
+    description: tag.description ?? 'Checked Baggage',
+    status: tag.status,
+    notes: tag.notes,
+    loadedAt: tag.loadedAt,
+    claimedAt: tag.claimedAt,
+    recommendedAction,
+    bookingId: tag.bookingId,
+    pnr: tag.booking.pnr,
+    passengerName: tag.booking.passengers[0]?.fullName ?? 'Traveler',
+    contactPhone: tag.booking.contactPhone,
+    seatNumbers: tag.booking.seats.map((s) => s.seat.seatNumber),
+    boardingPointName: tag.booking.boardingPoint.name,
+    droppingPointName: tag.booking.droppingPoint.name,
+  };
+}
+
+export async function updateLuggageStatus(
+  conductorId: string,
+  input: {
+    scheduleId: string;
+    luggageTagId: string;
+    status: 'CHECKED_IN' | 'LOADED' | 'CLAIMED' | 'LOST_FOUND';
+    notes?: string;
+  }
+) {
+  await assertConductorAssigned(conductorId, input.scheduleId);
+
+  const existing = await prisma.luggageTag.findUnique({
+    where: { id: input.luggageTagId },
+  });
+  if (!existing || existing.scheduleId !== input.scheduleId) {
+    throw new NotFoundError('Luggage tag not found on this trip');
+  }
+
+  const now = new Date();
+  const updated = await prisma.luggageTag.update({
+    where: { id: existing.id },
+    data: {
+      status: input.status,
+      handledByUserId: conductorId,
+      ...(input.notes !== undefined ? { notes: input.notes || null } : {}),
+      ...(input.status === 'LOADED' ? { loadedAt: existing.loadedAt ?? now } : {}),
+      ...(input.status === 'CLAIMED' ? { claimedAt: now } : {}),
+    },
+  });
+
+  emitBoardingUpdated(input.scheduleId, {
+    type: 'LUGGAGE_UPDATED',
+    bookingId: updated.bookingId,
+    luggageTagId: updated.id,
+    status: updated.status,
+  });
+
+  return updated;
+}
+
+export async function triggerDestinationAlert(
+  conductorId: string,
+  scheduleId: string,
+  input: { mode?: 'APPROACHING' | 'REACHED'; stopName?: string; message?: string }
+) {
+  await assertConductorAssigned(conductorId, scheduleId);
+  const { dispatchDestinationAlert } = await import(
+    '../notifications/destinationAlert.service'
+  );
+  return dispatchDestinationAlert({
+    scheduleId,
+    mode: input.mode ?? 'REACHED',
+    stopName: input.stopName,
+    customMessage: input.message,
+  });
 }

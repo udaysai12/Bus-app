@@ -36,6 +36,9 @@ const envSchema = z.object({
     .string()
     .transform((v) => v === 'true')
     .default('false'),
+  FCM_PROJECT_ID: z.string().optional().default(''),
+  FCM_CLIENT_EMAIL: z.string().optional().default(''),
+  FCM_PRIVATE_KEY: z.string().optional().default(''),
   ADMIN_SEED_EMAIL: z.string().email().default('admin@lsdtravels.com'),
   ADMIN_SEED_PASSWORD: z.string().min(6).default('Admin@12345'),
 });

@@ -9,6 +9,7 @@ import '../../../../core/di/injection_container.dart';
 import '../../../../core/extensions/datetime_extension.dart';
 import '../../../../core/network/api_endpoints.dart';
 import '../../../../core/network/dio_client.dart';
+import '../../../../core/services/destination_alert_service.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/utils/formatters.dart';
 import '../../../../core/utils/ticket_document_service.dart';
@@ -82,6 +83,32 @@ class _BookingDetailScreenState extends ConsumerState<BookingDetailScreen> {
     }
   }
 
+  String _luggageStatusLabel(String raw) {
+    switch (raw.toUpperCase()) {
+      case 'LOADED':
+        return 'Loaded in Bay';
+      case 'CLAIMED':
+        return 'Claimed';
+      case 'LOST_FOUND':
+        return 'Lost & Found';
+      default:
+        return 'Ready to Load';
+    }
+  }
+
+  Color _luggageStatusColor(String raw) {
+    switch (raw.toUpperCase()) {
+      case 'LOADED':
+        return const Color(0xFF0284C7);
+      case 'CLAIMED':
+        return AppColors.success;
+      case 'LOST_FOUND':
+        return AppColors.error;
+      default:
+        return AppColors.warning;
+    }
+  }
+
   Future<void> _openLuggageTags() async {
     final bookingId = widget.booking['id']?.toString() ?? '';
     if (bookingId.isEmpty) return;
@@ -100,63 +127,201 @@ class _BookingDetailScreenState extends ConsumerState<BookingDetailScreen> {
         if (item != null) tags = [item];
       }
       if (!mounted || tags.isEmpty) return;
-      final tagCode = tags.first['tagCode']?.toString() ?? '';
+
+      final descCtrl = TextEditingController();
+      var selectedIdx = 0;
+      var adding = false;
+
       await showDialog<void>(
         context: context,
-        builder: (ctx) => Dialog(
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 310),
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(20, 20, 20, 14),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    'Luggage QR Tag',
-                    style: Theme.of(ctx).textTheme.titleLarge,
-                  ),
-                  const SizedBox(height: 14),
-                  Container(
-                    padding: const EdgeInsets.all(10),
-                    decoration: BoxDecoration(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.circular(14),
-                      border: Border.all(color: Theme.of(ctx).colorScheme.outline),
-                    ),
-                    child: SizedBox(
-                      width: 156,
-                      height: 156,
-                      child: QrImageView(
-                        data: tagCode,
-                        version: QrVersions.auto,
-                        size: 156,
-                        backgroundColor: Colors.white,
+        builder: (ctx) => StatefulBuilder(
+          builder: (ctx, setDialogState) {
+            if (selectedIdx >= tags.length) selectedIdx = 0;
+            final activeTag = tags[selectedIdx];
+            final tagCode = activeTag['tagCode']?.toString() ?? '';
+            final desc = activeTag['description']?.toString() ?? 'Checked Baggage';
+            final status = activeTag['status']?.toString() ?? 'CHECKED_IN';
+            final statusColor = _luggageStatusColor(status);
+
+            return Dialog(
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 340),
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.fromLTRB(20, 18, 20, 14),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Text(
+                            'Luggage QR Tags (${tags.length})',
+                            style: Theme.of(ctx).textTheme.titleLarge,
+                          ),
+                          IconButton(
+                            tooltip: 'Refresh status',
+                            onPressed: () async {
+                              try {
+                                final fresh = await client.get(
+                                  ApiEndpoints.bookingLuggageTags(bookingId),
+                                );
+                                final next = (fresh['data'] as List<dynamic>? ?? const [])
+                                    .whereType<Map<String, dynamic>>()
+                                    .toList();
+                                if (ctx.mounted && next.isNotEmpty) {
+                                  setDialogState(() => tags = next);
+                                }
+                              } catch (_) {}
+                            },
+                            icon: const Icon(Icons.refresh_rounded, size: 20),
+                          ),
+                        ],
                       ),
-                    ),
+                      if (tags.length > 1) ...[
+                        const SizedBox(height: 6),
+                        SingleChildScrollView(
+                          scrollDirection: Axis.horizontal,
+                          child: Row(
+                            children: List.generate(tags.length, (idx) {
+                              final label = tags[idx]['description']?.toString() ??
+                                  'Bag ${idx + 1}';
+                              return Padding(
+                                padding: const EdgeInsets.only(right: 6),
+                                child: ChoiceChip(
+                                  label: Text(
+                                    label,
+                                    style: const TextStyle(fontSize: 11.5),
+                                  ),
+                                  selected: selectedIdx == idx,
+                                  onSelected: (_) =>
+                                      setDialogState(() => selectedIdx = idx),
+                                ),
+                              );
+                            }),
+                          ),
+                        ),
+                      ],
+                      const SizedBox(height: 10),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                        decoration: BoxDecoration(
+                          color: statusColor.withValues(alpha: 0.14),
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                        child: Text(
+                          _luggageStatusLabel(status),
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w700,
+                            color: statusColor,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      Container(
+                        padding: const EdgeInsets.all(10),
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(color: Theme.of(ctx).colorScheme.outline),
+                        ),
+                        child: SizedBox(
+                          width: 156,
+                          height: 156,
+                          child: QrImageView(
+                            data: tagCode,
+                            version: QrVersions.auto,
+                            size: 156,
+                            backgroundColor: Colors.white,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      Text(
+                        tagCode,
+                        style: const TextStyle(fontWeight: FontWeight.w800),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        desc,
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          color: Theme.of(ctx).colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      const Text(
+                        'Show this QR to the conductor when loading your bag and again when collecting it at drop-off.',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(fontSize: 11.5),
+                      ),
+                      const SizedBox(height: 12),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: TextField(
+                              controller: descCtrl,
+                              decoration: const InputDecoration(
+                                isDense: true,
+                                hintText: 'Add bag (e.g. Red Suitcase)',
+                                contentPadding: EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                  vertical: 10,
+                                ),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          FilledButton(
+                            onPressed: adding
+                                ? null
+                                : () async {
+                                    setDialogState(() => adding = true);
+                                    try {
+                                      final label = descCtrl.text.trim().isEmpty
+                                          ? 'Checked Baggage #${tags.length + 1}'
+                                          : descCtrl.text.trim();
+                                      final created = await client.post(
+                                        ApiEndpoints.bookingLuggageTags(bookingId),
+                                        data: {'description': label},
+                                      );
+                                      final item =
+                                          created['data'] as Map<String, dynamic>?;
+                                      if (ctx.mounted && item != null) {
+                                        descCtrl.clear();
+                                        setDialogState(() {
+                                          tags = [item, ...tags];
+                                          selectedIdx = 0;
+                                        });
+                                      }
+                                    } finally {
+                                      if (ctx.mounted) {
+                                        setDialogState(() => adding = false);
+                                      }
+                                    }
+                                  },
+                            child: Text(adding ? '...' : '+ Add'),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 10),
+                      Align(
+                        alignment: Alignment.centerRight,
+                        child: TextButton(
+                          onPressed: () => Navigator.pop(ctx),
+                          child: const Text('Close'),
+                        ),
+                      ),
+                    ],
                   ),
-                  const SizedBox(height: 12),
-                  Text(tagCode, style: const TextStyle(fontWeight: FontWeight.w800)),
-                  const SizedBox(height: 4),
-                  const Text(
-                    'Show this tag to conductor when loading or claiming luggage.',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(fontSize: 12),
-                  ),
-                  const SizedBox(height: 14),
-                  Align(
-                    alignment: Alignment.centerRight,
-                    child: FilledButton(
-                      onPressed: () => Navigator.pop(ctx),
-                      child: const Text('Close'),
-                    ),
-                  ),
-                ],
+                ),
               ),
-            ),
-          ),
+            );
+          },
         ),
       );
+      descCtrl.dispose();
     } catch (e) {
       ShowSnackBar.error(e.toString());
     }
@@ -550,6 +715,55 @@ class _BookingDetailScreenState extends ConsumerState<BookingDetailScreen> {
                     'pnr': b['pnr']?.toString() ?? '',
                     'peerName': 'Bus Conductor',
                   },
+                ),
+              ),
+            ),
+            Card(
+              margin: const EdgeInsets.only(bottom: 14),
+              child: ListTile(
+                leading: CircleAvatar(
+                  backgroundColor: AppColors.success.withValues(alpha: 0.14),
+                  child: const Icon(
+                    Icons.notifications_active_rounded,
+                    color: AppColors.success,
+                    size: 20,
+                  ),
+                ),
+                title: const Text(
+                  'Destination Reach Alert & Vibration',
+                  style: TextStyle(fontWeight: FontWeight.w700),
+                ),
+                subtitle: Text(
+                  'Alerts with vibration when arriving at '
+                  '${((b['droppingPoint'] as Map<String, dynamic>?)?['name']?.toString() ?? dest)}',
+                ),
+                trailing: TextButton(
+                  onPressed: () async {
+                    final dropName =
+                        (b['droppingPoint'] as Map<String, dynamic>?)?['name']
+                                ?.toString() ??
+                            dest.toString();
+                    await DestinationAlertService.showSystemAlert(
+                      title: 'Destination Reached: $dropName',
+                      body: '$busName ($busNumber) has reached $dropName. Collect your luggage.',
+                      vibrate: true,
+                    );
+                    if (context.mounted) {
+                      await DestinationAlertService.showAlertDialog(
+                        context: context,
+                        mode: 'REACHED',
+                        title: 'Destination Reached: $dropName',
+                        body:
+                            '$busName ($busNumber) has reached $dropName. Please prepare to deboard with your luggage.',
+                        stopName: dropName,
+                        pnr: b['pnr']?.toString() ?? '',
+                        busLabel: [busName, busNumber]
+                            .where((e) => e.isNotEmpty)
+                            .join(' • '),
+                      );
+                    }
+                  },
+                  child: const Text('Test Alert'),
                 ),
               ),
             ),

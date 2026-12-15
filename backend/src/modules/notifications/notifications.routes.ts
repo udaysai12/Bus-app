@@ -1,10 +1,57 @@
 import { Router, NextFunction, Request, Response } from 'express';
+import { z } from 'zod';
+import { env } from '../../config/env';
 import { prisma } from '../../config/prisma';
 import { requireAuth } from '../../middlewares/auth';
+import { validateRequest } from '../../middlewares/validate';
 import { NotFoundError, sendSuccess } from '../../utils/apiResponse';
+import { sendTestDestinationAlertToUser } from './destinationAlert.service';
+import { isFcmConfigured } from './fcm.service';
+
+const testAlertSchema = z.object({
+  mode: z.enum(['APPROACHING', 'REACHED']).optional().default('REACHED'),
+  stopName: z.string().trim().max(120).optional(),
+  message: z.string().trim().max(400).optional(),
+});
 
 const router = Router();
 router.use(requireAuth);
+
+router.get('/push-status', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const user = await prisma.user.findUnique({
+      where: { id: req.user!.sub },
+      select: { fcmToken: true, notificationPref: true },
+    });
+    sendSuccess(
+      res,
+      {
+        fcmEnabled: env.FCM_ENABLED,
+        fcmConfigured: isFcmConfigured(),
+        projectId: env.FCM_PROJECT_ID || null,
+        hasDeviceToken: Boolean(user?.fcmToken),
+        pushEnabled: user?.notificationPref?.pushEnabled ?? true,
+        journeyReminders: user?.notificationPref?.journeyReminders ?? true,
+      },
+      'Push notification status retrieved'
+    );
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.post(
+  '/test-destination-alert',
+  validateRequest({ body: testAlertSchema }),
+  async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const data = await sendTestDestinationAlertToUser(req.user!.sub, req.body);
+      sendSuccess(res, data, 'Test destination alert triggered', 201);
+    } catch (err) {
+      next(err);
+    }
+  }
+);
 
 router.get('/', async (req: Request, res: Response, next: NextFunction) => {
   try {

@@ -9,6 +9,7 @@ abstract final class ApiEndpoints {
   static const String resetPassword = '/auth/reset-password';
 
   static const String me = '/users/me';
+  static const String registerFcmToken = '/users/me/fcm-token';
   static const String uploadAvatar = '/users/me/avatar';
   static const String passengers = '/passengers';
   static String passengerById(String id) => '/passengers/$id';
@@ -53,10 +54,14 @@ abstract final class ApiEndpoints {
   static String conductorTripOverview(String scheduleId) => '/conductor/trips/$scheduleId/overview';
   static const String conductorVerifyQr = '/conductor/tickets/verify-qr';
   static const String conductorBoarding = '/conductor/boarding';
+  static const String conductorVerifyLuggageQr = '/conductor/luggage/verify-qr';
+  static const String conductorLuggageStatus = '/conductor/luggage/status';
   static String conductorOnboardBooking(String scheduleId) =>
       '/conductor/trips/$scheduleId/onboard-booking';
   static String conductorShiftClose(String scheduleId) =>
       '/conductor/trips/$scheduleId/shift-close';
+  static String conductorDestinationAlert(String scheduleId) =>
+      '/conductor/trips/$scheduleId/destination-alert';
   static const String conductorSyncEvents = '/conductor/sync-events';
   static String bookingChat(String bookingId) => '/bookings/$bookingId/chat';
 
@@ -65,6 +70,8 @@ abstract final class ApiEndpoints {
   static String driverStatus(String scheduleId) => '/driver/trips/$scheduleId/status';
   static String driverGps(String scheduleId) => '/driver/trips/$scheduleId/gps';
   static String driverIncidents(String scheduleId) => '/driver/trips/$scheduleId/incidents';
+  static String driverDestinationAlert(String scheduleId) =>
+      '/driver/trips/$scheduleId/destination-alert';
 
   static const String pricingQuote = '/pricing/quote';
   static const String roundTripSearch = '/search/return-options';

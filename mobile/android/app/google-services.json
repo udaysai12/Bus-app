@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "900369723508",
+    "project_id": "busapp-5bd88",
+    "storage_bucket": "busapp-5bd88.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:900369723508:android:1f248b85c20ab4fa4ea121",
+        "android_client_info": {
+          "package_name": "com.lsdtravels.lsd_travels"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAJFZ132LO0H-UefsLbUDdd727-FwfY4hY"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

@@ -2,7 +2,13 @@ import { Router, NextFunction, Request, Response } from 'express';
 import { requireAuth, requireConductor } from '../../middlewares/auth';
 import { validateRequest } from '../../middlewares/validate';
 import { sendSuccess } from '../../utils/apiResponse';
-import { updateBoardingSchema, verifyQrSchema } from './conductor.schema';
+import {
+  destinationAlertSchema,
+  updateBoardingSchema,
+  updateLuggageStatusSchema,
+  verifyLuggageQrSchema,
+  verifyQrSchema,
+} from './conductor.schema';
 import * as conductorService from './conductor.service';
 
 const router = Router();
@@ -79,6 +85,49 @@ router.get('/trips/:scheduleId/shift-close', async (req: Request, res: Response,
     next(err);
   }
 });
+
+router.post(
+  '/luggage/verify-qr',
+  validateRequest({ body: verifyLuggageQrSchema }),
+  async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const data = await conductorService.verifyLuggageQr(req.user!.sub, req.body);
+      sendSuccess(res, data, 'Luggage tag verification completed');
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+router.post(
+  '/luggage/status',
+  validateRequest({ body: updateLuggageStatusSchema }),
+  async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const data = await conductorService.updateLuggageStatus(req.user!.sub, req.body);
+      sendSuccess(res, data, 'Luggage status updated');
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+router.post(
+  '/trips/:scheduleId/destination-alert',
+  validateRequest({ body: destinationAlertSchema }),
+  async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const data = await conductorService.triggerDestinationAlert(
+        req.user!.sub,
+        String(req.params.scheduleId),
+        req.body
+      );
+      sendSuccess(res, data, 'Destination reach alert sent to passengers', 201);
+    } catch (err) {
+      next(err);
+    }
+  }
+);
 
 router.post('/sync-events', async (req: Request, res: Response, next: NextFunction) => {
   try {

@@ -167,4 +167,67 @@ class ConductorNotifier extends Notifier<ConductorState> {
       return false;
     }
   }
+
+  Future<ConductorLuggageTagItem?> verifyLuggageQr({
+    required String scheduleId,
+    required String tagCode,
+  }) async {
+    state = state.copyWith(isVerifying: true, clearVerifyError: true);
+    try {
+      final tag = await _repo.verifyLuggageQr(
+        scheduleId: scheduleId,
+        tagCode: tagCode,
+      );
+      state = state.copyWith(isVerifying: false);
+      return tag;
+    } catch (e) {
+      state = state.copyWith(isVerifying: false, verifyError: e.toString());
+      return null;
+    }
+  }
+
+  Future<bool> updateLuggageStatus({
+    required String scheduleId,
+    required String luggageTagId,
+    required String status,
+    String? notes,
+  }) async {
+    state = state.copyWith(isUpdatingBoarding: true, clearError: true);
+    try {
+      await _repo.updateLuggageStatus(
+        scheduleId: scheduleId,
+        luggageTagId: luggageTagId,
+        status: status,
+        notes: notes,
+      );
+      await loadOverview(scheduleId, showSpinner: false);
+      state = state.copyWith(isUpdatingBoarding: false);
+      return true;
+    } catch (e) {
+      state = state.copyWith(isUpdatingBoarding: false, errorMessage: e.toString());
+      return false;
+    }
+  }
+
+  Future<int?> sendDestinationAlert({
+    required String scheduleId,
+    String mode = 'REACHED',
+    String? stopName,
+    String? message,
+  }) async {
+    state = state.copyWith(isUpdatingBoarding: true, clearError: true);
+    try {
+      final count = await _repo.sendDestinationAlert(
+        scheduleId: scheduleId,
+        mode: mode,
+        stopName: stopName,
+        message: message,
+      );
+      state = state.copyWith(isUpdatingBoarding: false);
+      return count;
+    } catch (e) {
+      state = state.copyWith(isUpdatingBoarding: false, errorMessage: e.toString());
+      return null;
+    }
+  }
 }

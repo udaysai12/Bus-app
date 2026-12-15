@@ -72,4 +72,22 @@ class DriverRepository {
       },
     );
   }
+
+  Future<int> sendDestinationAlert({
+    required String scheduleId,
+    String mode = 'REACHED',
+    String? stopName,
+    String? message,
+  }) async {
+    final res = await _dio.post(
+      ApiEndpoints.driverDestinationAlert(scheduleId),
+      data: {
+        'mode': mode,
+        if (stopName != null && stopName.trim().isNotEmpty) 'stopName': stopName.trim(),
+        if (message != null && message.trim().isNotEmpty) 'message': message.trim(),
+      },
+    );
+    final data = res['data'] as Map<String, dynamic>? ?? const {};
+    return (data['notifiedCount'] as num?)?.toInt() ?? 0;
+  }
 }

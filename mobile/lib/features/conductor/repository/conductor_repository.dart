@@ -102,4 +102,50 @@ class ConductorRepository {
     final res = await _dio.get(ApiEndpoints.conductorShiftClose(scheduleId));
     return res['data'] as Map<String, dynamic>? ?? const {};
   }
+
+  Future<ConductorLuggageTagItem> verifyLuggageQr({
+    required String scheduleId,
+    required String tagCode,
+  }) async {
+    final res = await _dio.post(
+      ApiEndpoints.conductorVerifyLuggageQr,
+      data: {'scheduleId': scheduleId, 'tagCode': tagCode},
+    );
+    return ConductorLuggageTagItem.fromJson(res['data'] as Map<String, dynamic>);
+  }
+
+  Future<void> updateLuggageStatus({
+    required String scheduleId,
+    required String luggageTagId,
+    required String status,
+    String? notes,
+  }) async {
+    await _dio.post(
+      ApiEndpoints.conductorLuggageStatus,
+      data: {
+        'scheduleId': scheduleId,
+        'luggageTagId': luggageTagId,
+        'status': status,
+        if (notes != null && notes.trim().isNotEmpty) 'notes': notes.trim(),
+      },
+    );
+  }
+
+  Future<int> sendDestinationAlert({
+    required String scheduleId,
+    String mode = 'REACHED',
+    String? stopName,
+    String? message,
+  }) async {
+    final res = await _dio.post(
+      ApiEndpoints.conductorDestinationAlert(scheduleId),
+      data: {
+        'mode': mode,
+        if (stopName != null && stopName.trim().isNotEmpty) 'stopName': stopName.trim(),
+        if (message != null && message.trim().isNotEmpty) 'message': message.trim(),
+      },
+    );
+    final data = res['data'] as Map<String, dynamic>? ?? const {};
+    return (data['notifiedCount'] as num?)?.toInt() ?? 0;
+  }
 }

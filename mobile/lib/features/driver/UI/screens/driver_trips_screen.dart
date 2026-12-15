@@ -182,6 +182,78 @@ class _DriverTripsScreenState extends ConsumerState<DriverTripsScreen> {
     );
   }
 
+  Future<void> _openDestinationAlertDialog(DriverAssignedTrip trip) async {
+    final stopCtrl = TextEditingController(text: trip.destinationCity);
+    final msgCtrl = TextEditingController();
+    var mode = 'REACHED';
+
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          title: const Text('Destination Alert (Vibration)'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              DropdownButtonFormField<String>(
+                initialValue: mode,
+                decoration: const InputDecoration(labelText: 'Alert Type'),
+                items: const [
+                  DropdownMenuItem(
+                    value: 'REACHED',
+                    child: Text('Destination Reached (Arrived)'),
+                  ),
+                  DropdownMenuItem(
+                    value: 'APPROACHING',
+                    child: Text('Approaching Stop (Wake-Up)'),
+                  ),
+                ],
+                onChanged: (v) => setDialogState(() => mode = v ?? 'REACHED'),
+              ),
+              const SizedBox(height: 8),
+              TextField(
+                controller: stopCtrl,
+                decoration: const InputDecoration(labelText: 'Stop / City Name'),
+              ),
+              const SizedBox(height: 8),
+              TextField(
+                controller: msgCtrl,
+                maxLines: 2,
+                decoration: const InputDecoration(
+                  labelText: 'Custom Message (Optional)',
+                ),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+            FilledButton.icon(
+              style: FilledButton.styleFrom(backgroundColor: AppColors.success),
+              onPressed: () async {
+                Navigator.pop(ctx);
+                final count = await ref.read(driverProvider.notifier).sendDestinationAlert(
+                      scheduleId: trip.scheduleId,
+                      mode: mode,
+                      stopName: stopCtrl.text.trim(),
+                      message: msgCtrl.text.trim(),
+                    );
+                if (count != null) {
+                  ShowSnackBar.success(
+                    'Destination alert + vibration sent to $count passenger(s)',
+                  );
+                } else {
+                  ShowSnackBar.error('Could not send destination alert');
+                }
+              },
+              icon: const Icon(Icons.notifications_active_rounded, size: 17),
+              label: const Text('Send Alert'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final user = ref.watch(authProvider).user;
@@ -337,6 +409,15 @@ class _DriverTripsScreenState extends ConsumerState<DriverTripsScreen> {
                                       icon: const Icon(Icons.flag_outlined, size: 17),
                                       label: const Text('Complete'),
                                     ),
+                                  OutlinedButton.icon(
+                                    onPressed: () => _openDestinationAlertDialog(trip),
+                                    icon: const Icon(
+                                      Icons.notifications_active_outlined,
+                                      size: 17,
+                                      color: AppColors.success,
+                                    ),
+                                    label: const Text('Destination Alert'),
+                                  ),
                                   OutlinedButton.icon(
                                     onPressed: () => _openIncidentDialog(trip),
                                     icon: const Icon(

@@ -813,6 +813,15 @@ export async function createLuggageTag(
   const booking = await prisma.booking.findUnique({ where: { id: bookingId } });
   if (!booking) throw new NotFoundError('Booking not found');
   if (booking.userId !== userId) throw new ForbiddenError('Not authorized');
+  if (
+    booking.status === BookingStatus.CANCELLED ||
+    booking.status === BookingStatus.PENDING_PAYMENT
+  ) {
+    throw new BadRequestError(
+      'Luggage tags can only be generated for confirmed bookings',
+      'LUGGAGE_TAG_NOT_ALLOWED'
+    );
+  }
 
   const tagCode = `LUG-${booking.pnr.slice(-5)}-${uuidv4().slice(0, 4).toUpperCase()}`;
   return prisma.luggageTag.create({

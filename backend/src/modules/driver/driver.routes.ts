@@ -32,6 +32,12 @@ const incidentSchema = z.object({
   delayMinutes: z.coerce.number().int().min(0).max(1440).optional(),
 });
 
+const destinationAlertSchema = z.object({
+  mode: z.enum(['APPROACHING', 'REACHED']).optional().default('REACHED'),
+  stopName: z.string().trim().max(120).optional(),
+  message: z.string().trim().max(400).optional(),
+});
+
 router.get('/trips', async (req: Request, res: Response, next: NextFunction) => {
   try {
     const data = await driverService.listDriverTrips(req.user!.sub);
@@ -100,6 +106,23 @@ router.post(
         req.body
       );
       sendSuccess(res, data, 'Trip incident reported', 201);
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+router.post(
+  '/trips/:scheduleId/destination-alert',
+  validateRequest({ body: destinationAlertSchema }),
+  async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const data = await driverService.sendDestinationAlert(
+        req.user!.sub,
+        String(req.params.scheduleId),
+        req.body
+      );
+      sendSuccess(res, data, 'Destination reach alert sent to passengers', 201);
     } catch (err) {
       next(err);
     }

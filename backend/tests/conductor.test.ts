@@ -7,6 +7,8 @@ import { env } from '../src/config/env';
 import { requireConductor } from '../src/middlewares/auth';
 import { ForbiddenError, UnauthorizedError } from '../src/utils/apiResponse';
 import { signBookingQrToken, verifyBookingQrToken } from '../src/utils/qrToken';
+import { haversineDistanceKm } from '../src/modules/notifications/destinationAlert.service';
+import { normalizePrivateKey } from '../src/modules/notifications/fcm.service';
 
 describe('Conductor QR Token & Role Guard Tests', () => {
   const app = createApp();
@@ -100,5 +102,33 @@ describe('Conductor QR Token & Role Guard Tests', () => {
       .get('/api/v1/admin/conductors')
       .set('Authorization', `Bearer ${conductorToken}`);
     expect(condAdminRes.status).toBe(403);
+  });
+
+  it('computes Haversine proximity accurately & guards destination-alert endpoints', async () => {
+    const distSame = haversineDistanceKm(17.385, 78.4867, 17.385, 78.4867);
+    expect(distSame).toBeCloseTo(0, 3);
+
+    const distNear = haversineDistanceKm(17.385, 78.4867, 17.39, 78.49);
+    expect(distNear).toBeLessThan(1.0);
+
+    const unauthDriverAlert = await request(app)
+      .post('/api/v1/driver/trips/sch-1/destination-alert')
+      .send({ mode: 'REACHED' });
+    expect(unauthDriverAlert.status).toBe(401);
+
+    const unauthConductorAlert = await request(app)
+      .post('/api/v1/conductor/trips/sch-1/destination-alert')
+      .send({ mode: 'REACHED' });
+    expect(unauthConductorAlert.status).toBe(401);
+
+    expect(normalizePrivateKey('line1\\nline2')).toBe('line1\nline2');
+
+    const unauthPushStatus = await request(app).get('/api/v1/notifications/push-status');
+    expect(unauthPushStatus.status).toBe(401);
+
+    const unauthFcmReg = await request(app)
+      .post('/api/v1/users/me/fcm-token')
+      .send({ fcmToken: 'sample_token_12345' });
+    expect(unauthFcmReg.status).toBe(401);
   });
 });

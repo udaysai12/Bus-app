@@ -360,6 +360,31 @@ export const publicPaths: Record<string, Record<string, unknown>> = {
     },
   },
 
+  '/users/me/fcm-token': {
+    post: {
+      tags: ['Users'],
+      summary: 'Register or clear the Firebase Cloud Messaging (FCM) device token',
+      security: [{ bearerAuth: [] }],
+      requestBody: {
+        required: true,
+        content: {
+          'application/json': {
+            example: {
+              fcmToken: 'dQw4w9WgXcQ:APA91bExampleFirebaseDeviceTokenString',
+            },
+          },
+        },
+      },
+      responses: {
+        200: apiSuccess('Device FCM token registered', {
+          type: 'object',
+          properties: { registered: { type: 'boolean', example: true } },
+        }),
+        401: { $ref: '#/components/responses/Unauthorized' },
+      },
+    },
+  },
+
   '/passengers': {
     get: {
       tags: ['Passengers'],

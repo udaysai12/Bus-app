@@ -2,10 +2,15 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../core/config/env_config.dart';
+import '../core/di/injection_container.dart';
+import '../core/network/socket_service.dart';
+import '../core/services/destination_alert_service.dart';
+import '../core/services/fcm_push_service.dart';
 import '../core/theme/app_theme.dart';
 import '../core/widgets/global_pop_scope.dart';
 import '../features/profile/profile.dart';
 import 'routes/app_router.dart';
+import 'routes/route_names.dart';
 
 class LsdTravelsApp extends ConsumerStatefulWidget {
   const LsdTravelsApp({super.key});
@@ -24,7 +29,17 @@ class _LsdTravelsAppState extends ConsumerState<LsdTravelsApp> {
   @override
   void initState() {
     super.initState();
-    Future.microtask(() => ref.read(themeModeProvider.notifier).loadSaved());
+    Future.microtask(() {
+      ref.read(themeModeProvider.notifier).loadSaved();
+      DestinationAlertService.requestPermissionIfNeeded();
+      FcmPushService.init(AppRoutes.navigatorKey);
+      sl<SocketService>().onDestinationAlert((payload) {
+        DestinationAlertService.handleSocketAlert(
+          payload,
+          AppRoutes.navigatorKey,
+        );
+      });
+    });
   }
 
   @override

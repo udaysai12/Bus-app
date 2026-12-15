@@ -431,6 +431,41 @@ export const bookingPaths: Record<string, Record<string, unknown>> = {
     },
   },
 
+  '/notifications/push-status': {
+    get: {
+      tags: ['Notifications'],
+      summary: 'Check backend FCM status & current user device push readiness',
+      security: [{ bearerAuth: [] }],
+      responses: {
+        200: apiSuccess('Push notification status retrieved', { type: 'object' }),
+        401: { $ref: '#/components/responses/Unauthorized' },
+      },
+    },
+  },
+
+  '/notifications/test-destination-alert': {
+    post: {
+      tags: ['Notifications'],
+      summary: 'Trigger a test destination arrival alert (Socket.IO + vibration FCM push)',
+      security: [{ bearerAuth: [] }],
+      requestBody: {
+        required: false,
+        content: {
+          'application/json': {
+            example: {
+              mode: 'REACHED',
+              stopName: 'Silk Board',
+            },
+          },
+        },
+      },
+      responses: {
+        201: apiSuccess('Test destination alert triggered', { type: 'object' }),
+        401: { $ref: '#/components/responses/Unauthorized' },
+      },
+    },
+  },
+
   '/reviews/bus/{busId}': {
     get: {
       tags: ['Reviews'],

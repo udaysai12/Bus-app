@@ -6,6 +6,11 @@ import {
   emitTripLocation,
   emitScheduleStatus,
 } from '../../realtime/socket';
+import {
+  checkGpsDestinationProximity,
+  DestinationAlertMode,
+  dispatchDestinationAlert,
+} from '../notifications/destinationAlert.service';
 
 async function assertDriverAssigned(driverId: string, scheduleId: string) {
   const assignment = await prisma.tripAssignment.findFirst({
@@ -100,6 +105,13 @@ export async function updateTripStatus(
     data: { status },
   });
   emitScheduleStatus(scheduleId, status);
+  if (status === ScheduleStatus.COMPLETED) {
+    await dispatchDestinationAlert({
+      scheduleId,
+      mode: 'REACHED',
+      deduplicatePerBooking: true,
+    });
+  }
   return updated;
 }
 
@@ -135,7 +147,27 @@ export async function publishGpsPing(
     stopName: ping.stopName,
     recordedAt: ping.recordedAt.toISOString(),
   });
+  await checkGpsDestinationProximity({
+    scheduleId,
+    latitude: ping.latitude,
+    longitude: ping.longitude,
+    stopName: ping.stopName ?? undefined,
+  });
   return ping;
+}
+
+export async function sendDestinationAlert(
+  driverId: string,
+  scheduleId: string,
+  input: { mode?: DestinationAlertMode; stopName?: string; message?: string }
+) {
+  await assertDriverAssigned(driverId, scheduleId);
+  return dispatchDestinationAlert({
+    scheduleId,
+    mode: input.mode ?? 'REACHED',
+    stopName: input.stopName,
+    customMessage: input.message,
+  });
 }
 
 export async function reportTripIncident(

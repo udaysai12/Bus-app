@@ -537,15 +537,15 @@ export default function FleetPage() {
         title="Buses, Seat Layouts & Schedules"
         subtitle={`${buses.length} active coaches · ${schedules.length} schedules · ${routes.length} routes · ${operators.length} operators`}
         actions={
-          <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto sm:justify-end">
-            <div className="flex max-w-full items-center gap-1 overflow-x-auto rounded-full bg-[#F3F4F5] p-1">
+          <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:flex-wrap sm:items-center sm:justify-end">
+            <div className="grid w-full grid-cols-2 gap-1.5 rounded-2xl bg-[#F3F4F5] p-1.5 sm:inline-flex sm:w-auto sm:flex-wrap sm:gap-1 sm:rounded-full sm:p-1">
               <button
                 type="button"
                 onClick={() => setActiveTab('coaches')}
-                className={`shrink-0 cursor-pointer whitespace-nowrap rounded-full border-0 px-3 py-1.5 text-xs font-semibold transition sm:px-3.5 ${
+                className={`cursor-pointer truncate rounded-xl border-0 px-3 py-2 text-center text-xs font-semibold transition sm:rounded-full sm:px-3.5 sm:py-1.5 ${
                   activeTab === 'coaches'
-                    ? 'bg-[#24272B] text-white'
-                    : 'bg-transparent text-[#555A60] hover:text-[#24272B]'
+                    ? 'bg-[#24272B] text-white shadow-xs'
+                    : 'bg-white/70 text-[#555A60] hover:text-[#24272B] sm:bg-transparent'
                 }`}
               >
                 Coaches ({buses.length})
@@ -553,10 +553,10 @@ export default function FleetPage() {
               <button
                 type="button"
                 onClick={() => setActiveTab('schedules')}
-                className={`shrink-0 cursor-pointer whitespace-nowrap rounded-full border-0 px-3 py-1.5 text-xs font-semibold transition sm:px-3.5 ${
+                className={`cursor-pointer truncate rounded-xl border-0 px-3 py-2 text-center text-xs font-semibold transition sm:rounded-full sm:px-3.5 sm:py-1.5 ${
                   activeTab === 'schedules'
-                    ? 'bg-[#24272B] text-white'
-                    : 'bg-transparent text-[#555A60] hover:text-[#24272B]'
+                    ? 'bg-[#24272B] text-white shadow-xs'
+                    : 'bg-white/70 text-[#555A60] hover:text-[#24272B] sm:bg-transparent'
                 }`}
               >
                 Schedules ({schedules.length})
@@ -564,10 +564,10 @@ export default function FleetPage() {
               <button
                 type="button"
                 onClick={() => setActiveTab('routes')}
-                className={`shrink-0 cursor-pointer whitespace-nowrap rounded-full border-0 px-3 py-1.5 text-xs font-semibold transition sm:px-3.5 ${
+                className={`cursor-pointer truncate rounded-xl border-0 px-3 py-2 text-center text-xs font-semibold transition sm:rounded-full sm:px-3.5 sm:py-1.5 ${
                   activeTab === 'routes'
-                    ? 'bg-[#24272B] text-white'
-                    : 'bg-transparent text-[#555A60] hover:text-[#24272B]'
+                    ? 'bg-[#24272B] text-white shadow-xs'
+                    : 'bg-white/70 text-[#555A60] hover:text-[#24272B] sm:bg-transparent'
                 }`}
               >
                 Routes &amp; Points ({routes.length})
@@ -575,10 +575,10 @@ export default function FleetPage() {
               <button
                 type="button"
                 onClick={() => setActiveTab('crew')}
-                className={`shrink-0 cursor-pointer whitespace-nowrap rounded-full border-0 px-3 py-1.5 text-xs font-semibold transition sm:px-3.5 ${
+                className={`cursor-pointer truncate rounded-xl border-0 px-3 py-2 text-center text-xs font-semibold transition sm:rounded-full sm:px-3.5 sm:py-1.5 ${
                   activeTab === 'crew'
-                    ? 'bg-[#24272B] text-white'
-                    : 'bg-transparent text-[#555A60] hover:text-[#24272B]'
+                    ? 'bg-[#24272B] text-white shadow-xs'
+                    : 'bg-white/70 text-[#555A60] hover:text-[#24272B] sm:bg-transparent'
                 }`}
               >
                 Daily Crew &amp; Buses
@@ -586,10 +586,10 @@ export default function FleetPage() {
               <button
                 type="button"
                 onClick={() => setActiveTab('women-safety')}
-                className={`shrink-0 cursor-pointer whitespace-nowrap rounded-full border-0 px-3 py-1.5 text-xs font-semibold transition sm:px-3.5 ${
+                className={`col-span-2 cursor-pointer truncate rounded-xl border-0 px-3 py-2 text-center text-xs font-semibold transition sm:col-auto sm:rounded-full sm:px-3.5 sm:py-1.5 ${
                   activeTab === 'women-safety'
-                    ? 'bg-[#BE185D] text-white'
-                    : 'bg-transparent text-[#BE185D] hover:bg-[#FDF2F8]'
+                    ? 'bg-[#BE185D] text-white shadow-xs'
+                    : 'bg-[#FDF2F8] text-[#BE185D] hover:bg-[#FCE7F3] sm:bg-transparent'
                 }`}
               >
                 Women Safety
@@ -600,7 +600,7 @@ export default function FleetPage() {
               type="button"
               onClick={() => loadAll(false)}
               disabled={loading}
-              className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-full border-0 bg-[#24272B] px-4 py-2 text-xs font-semibold text-white transition hover:opacity-90 disabled:opacity-60"
+              className="inline-flex w-full shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-full border-0 bg-[#24272B] px-4 py-2 text-xs font-semibold text-white transition hover:opacity-90 disabled:opacity-60 sm:w-auto"
             >
               <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />
               <span>{loading ? 'Refreshing...' : 'Refresh'}</span>

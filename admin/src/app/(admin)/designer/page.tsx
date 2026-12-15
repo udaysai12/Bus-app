@@ -294,7 +294,7 @@ export default function DesignerControlPage() {
         </div>
       )}
 
-      <div className="flex gap-2 overflow-x-auto pb-1">
+      <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
         {(
           [
             { id: 'layout', label: '2D Layout Designer', icon: Grid3X3 },
@@ -309,14 +309,14 @@ export default function DesignerControlPage() {
               key={item.id}
               type="button"
               onClick={() => setTab(item.id)}
-              className={`inline-flex shrink-0 cursor-pointer items-center gap-2 whitespace-nowrap rounded-xl px-4 py-2.5 text-xs font-bold ${
+              className={`inline-flex cursor-pointer items-center justify-center gap-2 rounded-xl px-3 py-2.5 text-center text-xs font-bold sm:px-4 ${
                 tab === item.id
                   ? 'bg-[#C62835] text-white'
                   : 'border border-[#E1E4E7] bg-white text-[#555A60]'
               }`}
             >
-              <Icon size={15} />
-              <span>{item.label}</span>
+              <Icon size={15} className="shrink-0" />
+              <span className="truncate">{item.label}</span>
             </button>
           );
         })}

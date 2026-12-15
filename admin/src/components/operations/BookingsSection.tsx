@@ -42,13 +42,13 @@ export function BookingsSection({
   return (
     <section className="rounded-[24px] border border-[#E1E4E7] bg-white p-4 sm:p-6">
       <div className="mb-5 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center">
           {filterTabs.map((tab) => (
             <button
               key={tab.key}
               type="button"
               onClick={() => onFilterChange(tab.key)}
-              className={`cursor-pointer rounded-full border-0 px-3.5 py-2 text-xs font-semibold transition ${
+              className={`cursor-pointer rounded-xl border-0 px-3.5 py-2 text-center text-xs font-semibold transition sm:rounded-full ${
                 statusFilter === tab.key
                   ? 'bg-[#24272B] text-white'
                   : 'bg-[#F3F4F5] text-[#555A60] hover:bg-[#E1E4E7]'

@@ -238,7 +238,7 @@ export function SchedulesTable({
 
       {/* Day Tabs */}
       <div className="mb-4 flex flex-wrap items-center gap-2 border-b border-[#E1E4E7] pb-4">
-        <div className="flex max-w-full flex-1 items-center gap-1.5 overflow-x-auto pb-1 sm:flex-wrap sm:overflow-visible sm:pb-0">
+        <div className="grid w-full grid-cols-2 gap-1.5 sm:flex sm:w-auto sm:flex-1 sm:flex-wrap sm:items-center sm:gap-2">
           {dayTabs.map((t) => {
             const active = !pickedDate && dayTab === t.id;
             return (
@@ -249,13 +249,15 @@ export function SchedulesTable({
                   setPickedDate('');
                   setDayTab(t.id);
                 }}
-                className={`inline-flex shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full px-3 py-1.5 text-xs font-bold transition sm:px-3.5 ${
+                className={`inline-flex cursor-pointer items-center justify-between gap-1.5 rounded-xl px-3 py-2 text-xs font-bold transition sm:justify-center sm:rounded-full sm:px-3.5 sm:py-1.5 ${
+                  t.id === 'all' ? 'col-span-2 sm:col-auto' : ''
+                } ${
                   active
                     ? 'bg-[#24272B] text-white'
                     : 'border border-[#E1E4E7] bg-[#F8F9FA] text-[#555A60] hover:border-[#24272B]'
                 }`}
               >
-                <span>{t.label}</span>
+                <span className="truncate">{t.label}</span>
                 <span
                   className={`rounded-full px-1.5 py-0.5 text-[10px] ${
                     active ? 'bg-white/20 text-white' : 'bg-white text-[#24272B]'

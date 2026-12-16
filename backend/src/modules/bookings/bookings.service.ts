@@ -35,6 +35,7 @@ export async function createBooking(
     gstNumber?: string;
     gstCompanyName?: string;
     assistanceNotes?: string;
+    insuranceOpted?: boolean;
     fareQuoteId?: string;
     roundTripGroupId?: string;
     idempotencyKey?: string;
@@ -119,6 +120,8 @@ export async function createBooking(
   const baseFare = input.passengers.reduce((sum, p) => sum + (seatPriceMap.get(p.seatId) ?? 0), 0);
   const taxAmount = Math.round(baseFare * 0.05 * 100) / 100;
   const convenienceFee = input.passengers.length * 25;
+  const insuranceOpted = Boolean(input.insuranceOpted);
+  const insuranceFee = insuranceOpted ? input.passengers.length * 15 : 0;
 
   let discountAmount = 0;
   let couponId: string | null = null;
@@ -135,7 +138,10 @@ export async function createBooking(
     appliedCode = validated.code;
   }
 
-  const totalAmount = Math.max(0, Math.round((baseFare + taxAmount + convenienceFee - discountAmount) * 100) / 100);
+  const totalAmount = Math.max(
+    0,
+    Math.round((baseFare + taxAmount + convenienceFee + insuranceFee - discountAmount) * 100) / 100
+  );
 
   const bookingId = await prisma.$transaction(
     async (tx) => {
@@ -258,9 +264,10 @@ export async function createBooking(
         requestedCompanionFlag || safetyValidation.companionApplied
       );
 
+      const pnrCode = generatePnr();
       const booking = await tx.booking.create({
         data: {
-          pnr: generatePnr(),
+          pnr: pnrCode,
           bookingRef: generateBookingRef(),
           userId,
           scheduleId: schedule.id,
@@ -272,9 +279,13 @@ export async function createBooking(
           baseFare,
           taxAmount,
           convenienceFee,
+          insuranceOpted,
+          insuranceFee,
+          insurancePolicyRef: insuranceOpted ? `INS-${pnrCode}` : null,
           discountAmount,
           totalAmount,
           couponCode: appliedCode,
+          couponCodes: appliedCode ? [appliedCode] : [],
           gstNumber: input.gstNumber,
           gstCompanyName: input.gstCompanyName,
           assistanceNotes: input.assistanceNotes,

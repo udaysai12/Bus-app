@@ -235,6 +235,7 @@ class _BookingSummaryScreenState extends ConsumerState<BookingSummaryScreen> {
     final breakdown = _fareService.compute(
       baseFare: seatNotifier.totalFare,
       seatCount: seats.length,
+      insuranceOpted: checkout.insuranceOpted,
       discountAmount: checkout.discountAmount,
     );
 
@@ -280,6 +281,37 @@ class _BookingSummaryScreenState extends ConsumerState<BookingSummaryScreen> {
                       _couponCtrl.clear();
                       setState(() => _couponError = null);
                     },
+                  ),
+                ),
+                const SizedBox(height: 14),
+                AnimatedStaggerItem(
+                  index: 2,
+                  child: Material(
+                    color: scheme.surface,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(18),
+                      side: BorderSide(
+                        color: checkout.insuranceOpted
+                            ? AppColors.success
+                            : scheme.outline,
+                      ),
+                    ),
+                    clipBehavior: Clip.antiAlias,
+                    child: CheckboxListTile(
+                      value: checkout.insuranceOpted,
+                      activeColor: AppColors.success,
+                      onChanged: (v) => ref
+                          .read(checkoutProvider.notifier)
+                          .setInsuranceOpted(v ?? false),
+                      title: const Text(
+                        'Travel Protection Cover (₹15 / seat)',
+                        style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14),
+                      ),
+                      subtitle: const Text(
+                        'Instant policy cover up to ₹2,00,000 for baggage loss & trip delays',
+                        style: TextStyle(fontSize: 12),
+                      ),
+                    ),
                   ),
                 ),
                 const SizedBox(height: 14),

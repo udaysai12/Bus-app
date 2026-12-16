@@ -12,6 +12,8 @@ import { storageService } from '../../config/r2';
 import * as adminService from './admin.service';
 import * as pricingService from '../pricing/pricing.service';
 import { notifyNewOfferToCustomers } from '../notifications/promoNotification.service';
+import { getCouponAnalytics } from '../coupons/coupons.service';
+import * as erpService from '../finance/operationsErp.service';
 
 const router = Router();
 router.use(requireAuth, requireAdmin);
@@ -552,6 +554,8 @@ router.post('/coupons', async (req: Request, res: Response, next: NextFunction) 
         perUserLimit: Math.max(0, Number(req.body.perUserLimit ?? 1)),
         maxTotalBudget: req.body.maxTotalBudget ? Number(req.body.maxTotalBudget) : null,
         firstBookingOnly: Boolean(req.body.firstBookingOnly),
+        perDayLimit: req.body.perDayLimit ? Number(req.body.perDayLimit) : null,
+        isStackable: Boolean(req.body.isStackable),
         operatorId: scopedOp ?? (req.body.operatorId ? String(req.body.operatorId) : null),
         routeId: req.body.routeId ? String(req.body.routeId) : null,
         channel: req.body.channel ? req.body.channel : null,
@@ -821,6 +825,163 @@ router.post('/assets/upload', async (req: Request, res: Response, next: NextFunc
       contentType || 'image/png'
     );
     sendSuccess(res, uploaded, 'Asset uploaded', 201);
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.get('/coupons/analytics', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const data = await getCouponAnalytics(getScopedOperatorId(req.user));
+    sendSuccess(res, data, 'Coupon analytics retrieved');
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.post('/schedules/:scheduleId/fare-override', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const data = await pricingService.manualFareOverride({
+      scheduleId: String(req.params.scheduleId),
+      newBaseFare: Number(req.body.newBaseFare),
+      seatId: req.body.seatId ? String(req.body.seatId) : undefined,
+      reason: String(req.body.reason ?? 'Manual admin fare adjustment'),
+      actorUserId: req.user!.sub,
+    });
+    await adminService.invalidateFleetCaches();
+    sendSuccess(res, data, 'Manual fare override recorded', 201);
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.get('/fare-audits', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const data = await pricingService.listFareOverrideAudits(
+      req.query.scheduleId ? String(req.query.scheduleId) : undefined
+    );
+    sendSuccess(res, data, 'Fare override audits retrieved');
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.get('/schedules/:scheduleId/replacement-preview', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const data = await erpService.previewBusReplacement(
+      String(req.params.scheduleId),
+      String(req.query.replacementBusId ?? ''),
+      getScopedOperatorId(req.user)
+    );
+    sendSuccess(res, data, 'Bus replacement compatibility preview generated');
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.get('/expenses', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const data = await erpService.listExpenses(getScopedOperatorId(req.user));
+    sendSuccess(res, data, 'Bus expenses retrieved');
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.post('/expenses', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const data = await erpService.createExpense(req.user!.sub, getScopedOperatorId(req.user), req.body);
+    sendSuccess(res, data, 'Expense recorded', 201);
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.delete('/expenses/:expenseId', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const data = await erpService.deleteExpense(String(req.params.expenseId), getScopedOperatorId(req.user));
+    sendSuccess(res, data, 'Expense removed');
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.get('/maintenance', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const data = await erpService.listMaintenance(getScopedOperatorId(req.user));
+    sendSuccess(res, data, 'Maintenance records retrieved');
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.post('/maintenance', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const data = await erpService.createMaintenance(req.user!.sub, getScopedOperatorId(req.user), req.body);
+    sendSuccess(res, data, 'Maintenance scheduled', 201);
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.patch('/maintenance/:recordId', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const data = await erpService.updateMaintenanceStatus(
+      String(req.params.recordId),
+      String(req.body.status ?? 'COMPLETED'),
+      getScopedOperatorId(req.user),
+      req.body.cost !== undefined ? Number(req.body.cost) : undefined
+    );
+    sendSuccess(res, data, 'Maintenance record updated');
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.get('/attendance', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const data = await erpService.listAttendance(getScopedOperatorId(req.user));
+    sendSuccess(res, data, 'Staff attendance retrieved');
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.post('/attendance', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const data = await erpService.markStaffAttendance(
+      req.user!.sub,
+      getScopedOperatorId(req.user),
+      req.body
+    );
+    sendSuccess(res, data, 'Staff attendance recorded', 201);
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.get('/revenue-leakage', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const data = await erpService.getRevenueLeakageReport(getScopedOperatorId(req.user));
+    sendSuccess(res, data, 'Revenue leakage analysis retrieved');
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.get('/reliability-scores', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const data = await erpService.listReliabilityScores(getScopedOperatorId(req.user));
+    sendSuccess(res, data, 'Service reliability scores retrieved');
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.get('/demand-forecast', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const data = await erpService.getDemandForecast(getScopedOperatorId(req.user));
+    sendSuccess(res, data, 'Route demand forecast retrieved');
   } catch (err) {
     next(err);
   }

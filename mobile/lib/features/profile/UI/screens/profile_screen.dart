@@ -7,6 +7,7 @@ import '../../../../app/routes/route_names.dart';
 import '../../../../core/di/injection_container.dart';
 import '../../../../core/network/api_endpoints.dart';
 import '../../../../core/network/dio_client.dart';
+import '../../../../core/services/app_localizations.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/widgets/app_button.dart';
 import '../../../../core/widgets/common_app_bar.dart';
@@ -167,6 +168,47 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     }
   }
 
+  Future<void> _selectLanguage(BuildContext context, UserModel? user) async {
+    final current = ref.read(languageProvider);
+    final chosen = await showDialog<String>(
+      context: context,
+      builder: (ctx) => SimpleDialog(
+        title: Text(ref.read(stringsProvider).tr('language')),
+        children: AppStrings.supportedLanguages.map((lang) {
+          final code = lang['code']!;
+          final selected = code == current;
+          return SimpleDialogOption(
+            onPressed: () => Navigator.pop(ctx, code),
+            child: Row(
+              children: [
+                Icon(
+                  selected ? Icons.radio_button_checked : Icons.radio_button_off,
+                  color: selected ? AppColors.accentRed : AppColors.secondaryText,
+                  size: 20,
+                ),
+                const SizedBox(width: 12),
+                Text(
+                  '${lang['native']} (${lang['name']})',
+                  style: TextStyle(
+                    fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                  ),
+                ),
+              ],
+            ),
+          );
+        }).toList(),
+      ),
+    );
+    if (chosen == null || chosen == current) return;
+    await ref.read(languageProvider.notifier).setLanguage(chosen);
+    if (user != null) {
+      await ref.read(authProvider.notifier).updateProfile({'preferredLanguage': chosen});
+    }
+    if (mounted) {
+      ShowSnackBar.success('Language updated');
+    }
+  }
+
   Future<void> _confirmDeleteAccount(BuildContext context, WidgetRef ref) async {
     final confirmed = await showDialog<bool>(
       context: context,
@@ -267,6 +309,13 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                       ),
                       onTap: () =>
                           ref.read(themeModeProvider.notifier).toggle(themeMode != ThemeMode.dark),
+                    ),
+                    ProfileMenuTile(
+                      icon: Icons.translate_rounded,
+                      title: ref.watch(stringsProvider).tr('language'),
+                      subtitle: ref.watch(stringsProvider).tr('language_sub'),
+                      iconTint: neutralTint,
+                      onTap: () => _selectLanguage(context, user),
                     ),
                     ProfileMenuTile(
                       icon: Icons.notifications_none_rounded,

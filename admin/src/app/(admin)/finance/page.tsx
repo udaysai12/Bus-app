@@ -2,6 +2,7 @@
 
 import React, { useCallback, useEffect, useState } from 'react';
 import {
+  Activity,
   Building2,
   CheckCircle2,
   FileSpreadsheet,
@@ -10,13 +11,15 @@ import {
   ScrollText,
   Sparkles,
   Trash2,
+  Wrench,
 } from 'lucide-react';
 import { apiClient } from '@/lib/apiClient';
 import { BusLoadingState, ErrorStateCard } from '@/components/ui/AppStateViews';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { CustomSelect } from '@/components/ui/CustomSelect';
+import { ErpOperationsSection } from '@/components/finance/ErpOperationsSection';
 
-type FinanceTab = 'operators' | 'pricing' | 'ledger' | 'audit';
+type FinanceTab = 'operators' | 'pricing' | 'ledger' | 'erp' | 'insights' | 'audit';
 
 export default function FinanceGovernancePage() {
   const [tab, setTab] = useState<FinanceTab>('operators');
@@ -29,6 +32,9 @@ export default function FinanceGovernancePage() {
   }>({ entries: [], totals: {} });
   const [settlements, setSettlements] = useState<Array<Record<string, unknown>>>([]);
   const [auditLogs, setAuditLogs] = useState<Array<Record<string, unknown>>>([]);
+  const [fareAudits, setFareAudits] = useState<Array<Record<string, unknown>>>([]);
+  const [schedules, setSchedules] = useState<Array<Record<string, unknown>>>([]);
+  const [buses, setBuses] = useState<Array<Record<string, unknown>>>([]);
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -46,6 +52,11 @@ export default function FinanceGovernancePage() {
   const [ruleMultiplier, setRuleMultiplier] = useState('1.15');
   const [ruleMinOcc, setRuleMinOcc] = useState('60');
   const [ruleMaxCap, setRuleMaxCap] = useState('2500');
+  const [ruleBand, setRuleBand] = useState('');
+  const [ruleDayOfWeek, setRuleDayOfWeek] = useState('');
+  const [overrideScheduleId, setOverrideScheduleId] = useState('');
+  const [overrideFare, setOverrideFare] = useState('999');
+  const [overrideReason, setOverrideReason] = useState('');
 
   // New Festival form
   const [festName, setFestName] = useState('');
@@ -60,13 +71,16 @@ export default function FinanceGovernancePage() {
     setLoading(true);
     setError('');
     try {
-      const [ops, rules, fests, ledg, sett, aud] = await Promise.all([
+      const [ops, rules, fests, ledg, sett, aud, fAud, schRes, busRes] = await Promise.all([
         apiClient.get('/admin/operators'),
         apiClient.get('/admin/fare-rules'),
         apiClient.get('/admin/festivals'),
         apiClient.get('/admin/ledger'),
         apiClient.get('/admin/settlements'),
         apiClient.get('/admin/audit-logs'),
+        apiClient.get('/admin/fare-audits'),
+        apiClient.get('/admin/schedules'),
+        apiClient.get('/admin/buses'),
       ]);
       const opList = (ops.data?.data as Array<Record<string, unknown>> | undefined) ?? [];
       setOperators(opList);
@@ -75,6 +89,13 @@ export default function FinanceGovernancePage() {
       setLedgerData(ledg.data?.data ?? { entries: [], totals: {} });
       setSettlements((sett.data?.data as Array<Record<string, unknown>> | undefined) ?? []);
       setAuditLogs((aud.data?.data as Array<Record<string, unknown>> | undefined) ?? []);
+      setFareAudits((fAud.data?.data as Array<Record<string, unknown>> | undefined) ?? []);
+      const schList = (schRes.data?.data as Array<Record<string, unknown>> | undefined) ?? [];
+      setSchedules(schList);
+      setBuses((busRes.data?.data as Array<Record<string, unknown>> | undefined) ?? []);
+      if (!overrideScheduleId && schList[0]?.id) {
+        setOverrideScheduleId(String(schList[0].id));
+      }
       if (!settlementOpId && opList[0]?.id) {
         setSettlementOpId(String(opList[0].id));
       }
@@ -125,9 +146,23 @@ export default function FinanceGovernancePage() {
       multiplier: Number(ruleMultiplier) || 1,
       minOccupancyPct: ruleMinOcc ? Number(ruleMinOcc) : undefined,
       maxFareGuardrail: ruleMaxCap ? Number(ruleMaxCap) : undefined,
+      departureBand: ruleBand || undefined,
+      dayOfWeek: ruleDayOfWeek !== '' ? Number(ruleDayOfWeek) : undefined,
     });
     setRuleName('');
     setNotice('Dynamic fare rule saved.');
+    await loadAll();
+  };
+
+  const handleFareOverride = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!overrideScheduleId || !overrideReason.trim()) return;
+    await apiClient.post(`/admin/schedules/${overrideScheduleId}/fare-override`, {
+      newBaseFare: Number(overrideFare) || 500,
+      reason: overrideReason.trim(),
+    });
+    setOverrideReason('');
+    setNotice('Manual fare override applied & audit logged.');
     await loadAll();
   };
 
@@ -189,6 +224,8 @@ export default function FinanceGovernancePage() {
             { id: 'operators', label: 'Operators & KYC', icon: Building2 },
             { id: 'pricing', label: 'Dynamic Pricing & Festivals', icon: Sparkles },
             { id: 'ledger', label: 'Ledger & Settlements', icon: IndianRupee },
+            { id: 'erp', label: 'Expenses, Maint. & Staff', icon: Wrench },
+            { id: 'insights', label: 'Leakage & Forecasting', icon: Activity },
             { id: 'audit', label: 'Audit Logs', icon: ScrollText },
           ] as const
         ).map((item) => {
@@ -328,9 +365,30 @@ export default function FinanceGovernancePage() {
                 placeholder="Max Fare Cap (₹)"
                 className="rounded-xl border border-[#E1E4E7] px-3 py-2 text-sm"
               />
+              <select
+                value={ruleBand}
+                onChange={(e) => setRuleBand(e.target.value)}
+                className="rounded-xl border border-[#E1E4E7] px-3 py-2 text-sm"
+              >
+                <option value="">All Time Bands</option>
+                <option value="NIGHT">Night (12am–6am)</option>
+                <option value="MORNING">Morning (6am–12pm)</option>
+                <option value="AFTERNOON">Afternoon (12pm–5pm)</option>
+                <option value="EVENING">Evening Peak (5pm–12am)</option>
+              </select>
+              <select
+                value={ruleDayOfWeek}
+                onChange={(e) => setRuleDayOfWeek(e.target.value)}
+                className="rounded-xl border border-[#E1E4E7] px-3 py-2 text-sm"
+              >
+                <option value="">All Days</option>
+                <option value="0">Sunday</option>
+                <option value="5">Friday Peak</option>
+                <option value="6">Saturday</option>
+              </select>
               <button
                 type="submit"
-                className="cursor-pointer rounded-xl bg-[#24272B] py-2 text-xs font-bold text-white"
+                className="cursor-pointer rounded-xl bg-[#24272B] py-2 text-xs font-bold text-white sm:col-span-2"
               >
                 Add Fare Rule
               </button>
@@ -425,7 +483,72 @@ export default function FinanceGovernancePage() {
               ))}
             </div>
           </div>
+
+          <div className="space-y-4 rounded-2xl border border-[#E1E4E7] bg-white p-5 lg:col-span-2">
+            <h3 className="text-base font-extrabold text-[#24272B]">
+              Authorized Manual Fare Override & Audit Log
+            </h3>
+            <form onSubmit={handleFareOverride} className="grid gap-3 sm:grid-cols-4">
+              <div className="sm:col-span-2">
+                <CustomSelect
+                  label="Select Schedule"
+                  value={overrideScheduleId}
+                  onChange={setOverrideScheduleId}
+                  options={schedules.map((s) => ({
+                    value: String(s.id),
+                    label: `${String((s.bus as { name?: string })?.name ?? '')} (₹${String(s.baseFare)})`,
+                  }))}
+                />
+              </div>
+              <input
+                type="number"
+                required
+                value={overrideFare}
+                onChange={(e) => setOverrideFare(e.target.value)}
+                placeholder="New Base Fare (₹)"
+                className="rounded-xl border border-[#E1E4E7] px-3 py-2 text-sm"
+              />
+              <input
+                required
+                value={overrideReason}
+                onChange={(e) => setOverrideReason(e.target.value)}
+                placeholder="Override Reason"
+                className="rounded-xl border border-[#E1E4E7] px-3 py-2 text-sm"
+              />
+              <button
+                type="submit"
+                className="cursor-pointer rounded-xl bg-[#24272B] py-2.5 text-xs font-bold text-white sm:col-span-4"
+              >
+                Apply & Audit Fare Override
+              </button>
+            </form>
+            <div className="space-y-2">
+              {fareAudits.slice(0, 8).map((fa) => (
+                <div
+                  key={String(fa.id)}
+                  className="flex flex-wrap items-center justify-between rounded-xl border border-[#E1E4E7] p-2.5 text-xs"
+                >
+                  <div>
+                    <span className="font-bold text-[#24272B]">
+                      ₹{String(fa.oldFare)} → ₹{String(fa.newFare)}
+                    </span>{' '}
+                    • {String(fa.reason)}
+                  </div>
+                  <span className="text-[#737980]">
+                    {new Date(String(fa.createdAt)).toLocaleString()}
+                  </span>
+                </div>
+              ))}
+            </div>
+          </div>
         </div>
+      ) : tab === 'erp' || tab === 'insights' ? (
+        <ErpOperationsSection
+          mode={tab}
+          buses={buses}
+          operators={operators}
+          onNotice={setNotice}
+        />
       ) : tab === 'ledger' ? (
         <div className="space-y-5">
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">

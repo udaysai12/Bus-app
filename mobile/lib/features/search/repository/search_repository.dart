@@ -44,4 +44,30 @@ class SearchRepository {
     );
     return res['data'] as Map<String, dynamic>? ?? const {};
   }
+
+  Future<List<BusScheduleModel>> getReturnOptions({
+    required String originCityId,
+    required String destinationCityId,
+    String? returnDate,
+    String? outboundArrivalTime,
+  }) async {
+    final res = await _dio.get(
+      ApiEndpoints.roundTripSearch,
+      query: {
+        'originCityId': originCityId,
+        'destinationCityId': destinationCityId,
+        if (returnDate != null && returnDate.isNotEmpty) 'returnDate': returnDate,
+        if (outboundArrivalTime != null && outboundArrivalTime.isNotEmpty)
+          'outboundArrivalTime': outboundArrivalTime,
+      },
+    );
+    final data = res['data'];
+    final list = data is List
+        ? data
+        : (data is Map ? (data['returnSchedules'] as List<dynamic>? ?? const []) : const []);
+    return list
+        .whereType<Map<String, dynamic>>()
+        .map(BusScheduleModel.fromJson)
+        .toList();
+  }
 }

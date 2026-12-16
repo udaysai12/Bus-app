@@ -132,6 +132,16 @@ export async function validateCouponForUser(
       throw new BadRequestError('You have reached the usage limit for this coupon', 'COUPON_USER_LIMIT');
     }
   }
+  if (coupon.perDayLimit && coupon.perDayLimit > 0) {
+    const startOfDay = new Date();
+    startOfDay.setHours(0, 0, 0, 0);
+    const todayRedemptions = await prisma.couponRedemption.count({
+      where: { couponId: coupon.id, redeemedAt: { gte: startOfDay } },
+    });
+    if (todayRedemptions >= coupon.perDayLimit) {
+      throw new BadRequestError('Daily redemption limit reached for this coupon', 'COUPON_DAILY_LIMIT');
+    }
+  }
   if (baseFare < coupon.minBookingAmount) {
     throw new BadRequestError(
       `Minimum booking fare of Rs ${coupon.minBookingAmount} required for this coupon`,
@@ -157,10 +167,57 @@ export async function validateCouponForUser(
   }
   discount = Math.min(Math.round(discount * 100) / 100, baseFare);
 
+  await prisma.coupon.update({
+    where: { id: coupon.id },
+    data: { applicationsCount: { increment: 1 } },
+  });
+
   return {
     couponId: coupon.id,
     code: coupon.code,
     title: coupon.title,
+    isStackable: coupon.isStackable,
     discountAmount: discount,
   };
+}
+
+export async function getCouponAnalytics(scopedOperatorId?: string | null) {
+  const coupons = await prisma.coupon.findMany({
+    where: scopedOperatorId ? { OR: [{ operatorId: scopedOperatorId }, { operatorId: null }] } : undefined,
+    include: {
+      redemptions: {
+        include: { booking: { select: { totalAmount: true, status: true } } },
+      },
+    },
+    orderBy: { createdAt: 'desc' },
+  });
+
+  return coupons.map((c) => {
+    const confirmedRedemptions = c.redemptions.filter(
+      (r) => r.booking.status === 'CONFIRMED' || r.booking.status === 'COMPLETED'
+    );
+    const incrementalRevenue = confirmedRedemptions.reduce(
+      (sum, r) => sum + r.booking.totalAmount,
+      0
+    );
+    const discountCost = c.redemptions.reduce((sum, r) => sum + r.discountAmount, 0);
+    const denom = Math.max(1, c.applicationsCount || c.viewsCount || c.usedCount);
+    const conversionRatePct = Math.min(100, Math.round((c.usedCount / denom) * 100));
+    return {
+      id: c.id,
+      code: c.code,
+      title: c.title,
+      isActive: c.isActive,
+      isStackable: c.isStackable,
+      usageLimit: c.usageLimit,
+      usedCount: c.usedCount,
+      viewsCount: c.viewsCount,
+      applicationsCount: c.applicationsCount,
+      conversionRatePct,
+      discountCost: Math.round(discountCost * 100) / 100,
+      incrementalRevenue: Math.round(incrementalRevenue * 100) / 100,
+      maxTotalBudget: c.maxTotalBudget,
+      spentBudget: c.spentBudget,
+    };
+  });
 }

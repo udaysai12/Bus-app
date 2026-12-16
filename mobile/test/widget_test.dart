@@ -376,7 +376,8 @@ void main() {
       ),
     );
     router.go(AppRoutes.home);
-    await tester.pumpAndSettle();
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 3));
 
     router.push(
       AppRoutes.bookingConfirmation,
@@ -386,11 +387,13 @@ void main() {
         'totalAmount': 899,
       },
     );
-    await tester.pumpAndSettle();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
     expect(find.text('Go to My Bookings'), findsOneWidget);
 
     await tester.tap(find.text('Go to My Bookings'));
-    await tester.pumpAndSettle();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
     expect(find.text('My Bookings'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });

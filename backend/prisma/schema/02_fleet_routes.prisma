@@ -61,6 +61,9 @@ model BusOperator {
   settlements   OperatorSettlement[]
   fareRules     FareRule[]
   coupons       Coupon[]
+  expenses           BusExpense[]
+  maintenanceRecords MaintenanceRecord[]
+  staffAttendance    StaffAttendance[]
 
   @@map("bus_operators")
 }
@@ -150,6 +153,8 @@ model Bus {
   amenities  BusAmenity[]
   schedules  BusSchedule[]
   reviews    Review[]
+  expenses           BusExpense[]
+  maintenanceRecords MaintenanceRecord[]
 
   @@index([operatorId])
   @@index([category, isAc])

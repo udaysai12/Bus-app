@@ -12,6 +12,9 @@ class ConductorState {
     this.isLoadingOverview = false,
     this.isVerifying = false,
     this.isUpdatingBoarding = false,
+    this.isOfflineMode = false,
+    this.isSyncingOffline = false,
+    this.pendingSyncCount = 0,
     this.trips = const [],
     this.overview,
     this.activeDeck = 'LOWER',
@@ -24,6 +27,9 @@ class ConductorState {
   final bool isLoadingOverview;
   final bool isVerifying;
   final bool isUpdatingBoarding;
+  final bool isOfflineMode;
+  final bool isSyncingOffline;
+  final int pendingSyncCount;
   final List<ConductorAssignedTrip> trips;
   final ConductorTripOverview? overview;
   final String activeDeck;
@@ -36,6 +42,9 @@ class ConductorState {
     bool? isLoadingOverview,
     bool? isVerifying,
     bool? isUpdatingBoarding,
+    bool? isOfflineMode,
+    bool? isSyncingOffline,
+    int? pendingSyncCount,
     List<ConductorAssignedTrip>? trips,
     ConductorTripOverview? overview,
     String? activeDeck,
@@ -51,6 +60,9 @@ class ConductorState {
       isLoadingOverview: isLoadingOverview ?? this.isLoadingOverview,
       isVerifying: isVerifying ?? this.isVerifying,
       isUpdatingBoarding: isUpdatingBoarding ?? this.isUpdatingBoarding,
+      isOfflineMode: isOfflineMode ?? this.isOfflineMode,
+      isSyncingOffline: isSyncingOffline ?? this.isSyncingOffline,
+      pendingSyncCount: pendingSyncCount ?? this.pendingSyncCount,
       trips: trips ?? this.trips,
       overview: overview ?? this.overview,
       activeDeck: activeDeck ?? this.activeDeck,
@@ -94,7 +106,16 @@ class ConductorNotifier extends Notifier<ConductorState> {
     }
     try {
       final overview = await _repo.fetchTripOverview(scheduleId);
-      state = state.copyWith(isLoadingOverview: false, overview: overview);
+      final pending = await _repo.offlineService.getPendingEvents(scheduleId: scheduleId);
+      state = state.copyWith(
+        isLoadingOverview: false,
+        overview: overview,
+        isOfflineMode: false,
+        pendingSyncCount: pending.length,
+      );
+      if (pending.isNotEmpty) {
+        unawaited(syncOfflineEvents(scheduleId));
+      }
 
       final token = await sl<SecureStorageService>().getAccessToken();
       _socket.ensureConnected(accessToken: token);
@@ -110,7 +131,19 @@ class ConductorNotifier extends Notifier<ConductorState> {
       });
       _socket.joinConductorSchedule(scheduleId);
     } catch (e) {
-      state = state.copyWith(isLoadingOverview: false, errorMessage: e.toString());
+      final cached = await _repo.loadOfflineOverview(scheduleId);
+      final pending = await _repo.offlineService.getPendingEvents(scheduleId: scheduleId);
+      if (cached != null) {
+        state = state.copyWith(
+          isLoadingOverview: false,
+          overview: cached,
+          isOfflineMode: true,
+          pendingSyncCount: pending.length,
+          clearError: true,
+        );
+      } else {
+        state = state.copyWith(isLoadingOverview: false, errorMessage: e.toString());
+      }
     }
   }
 
@@ -138,10 +171,31 @@ class ConductorNotifier extends Notifier<ConductorState> {
         code: code,
         markBoarded: markBoarded,
       );
-      state = state.copyWith(isVerifying: false, lastVerifyResult: result);
+      state = state.copyWith(isVerifying: false, lastVerifyResult: result, isOfflineMode: false);
       unawaited(loadOverview(scheduleId, showSpinner: false));
       return true;
     } catch (e) {
+      final cached = await _repo.offlineService.loadCachedOverviewJson(scheduleId);
+      if (cached != null) {
+        final offlineResult = _repo.offlineService.verifyOfflineInManifest(
+          cachedOverview: cached,
+          code: code,
+        );
+        if (offlineResult != null) {
+          final count = await _repo.offlineService.enqueueOfflineEvent(
+            scheduleId: scheduleId,
+            type: 'VERIFY_QR',
+            payload: {'code': code, 'markBoarded': markBoarded},
+          );
+          state = state.copyWith(
+            isVerifying: false,
+            lastVerifyResult: offlineResult,
+            isOfflineMode: true,
+            pendingSyncCount: count,
+          );
+          return true;
+        }
+      }
       state = state.copyWith(isVerifying: false, verifyError: e.toString());
       return false;
     }
@@ -163,8 +217,41 @@ class ConductorNotifier extends Notifier<ConductorState> {
       state = state.copyWith(isUpdatingBoarding: false);
       return true;
     } catch (e) {
-      state = state.copyWith(isUpdatingBoarding: false, errorMessage: e.toString());
-      return false;
+      final count = await _repo.offlineService.enqueueOfflineEvent(
+        scheduleId: scheduleId,
+        type: 'MARK_BOARDING',
+        payload: {'bookingSeatIds': bookingSeatIds, 'status': status},
+      );
+      state = state.copyWith(
+        isUpdatingBoarding: false,
+        isOfflineMode: true,
+        pendingSyncCount: count,
+      );
+      return true;
+    }
+  }
+
+  Future<int> syncOfflineEvents(String scheduleId) async {
+    final pending = await _repo.offlineService.getPendingEvents(scheduleId: scheduleId);
+    if (pending.isEmpty) {
+      state = state.copyWith(pendingSyncCount: 0, isOfflineMode: false);
+      return 0;
+    }
+    state = state.copyWith(isSyncingOffline: true);
+    try {
+      await _repo.syncOfflineEvents(scheduleId, pending);
+      final syncedIds = pending.map((e) => e['eventId'].toString()).toList();
+      await _repo.offlineService.removeSyncedEvents(syncedIds);
+      state = state.copyWith(
+        isSyncingOffline: false,
+        pendingSyncCount: 0,
+        isOfflineMode: false,
+      );
+      await loadOverview(scheduleId, showSpinner: false);
+      return syncedIds.length;
+    } catch (e) {
+      state = state.copyWith(isSyncingOffline: false, errorMessage: e.toString());
+      return 0;
     }
   }
 

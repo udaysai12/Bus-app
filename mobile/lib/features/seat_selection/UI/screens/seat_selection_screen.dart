@@ -15,6 +15,7 @@ import '../../../../core/widgets/state_views.dart';
 import '../../../authentication/authentication.dart';
 import '../../../search/search.dart';
 import '../../providers/seat_selection_provider.dart';
+import '../widgets/seat_fare_breakdown_sheet.dart';
 import '../widgets/seat_map_2d_renderer.dart';
 import '../widgets/women_safety_bar.dart';
 
@@ -236,13 +237,59 @@ class _SeatSelectionScreenState extends ConsumerState<SeatSelectionScreen> {
                                     style: const TextStyle(fontWeight: FontWeight.w600),
                                   ),
                                   const SizedBox(height: 2),
-                                  Text(
-                                    AppFormatters.currency(totalFare),
-                                    style: const TextStyle(
-                                      fontSize: 20,
-                                      fontWeight: FontWeight.w800,
-                                      color: AppColors.accentRed,
-                                    ),
+                                  Row(
+                                    children: [
+                                      Text(
+                                        AppFormatters.currency(totalFare),
+                                        style: const TextStyle(
+                                          fontSize: 20,
+                                          fontWeight: FontWeight.w800,
+                                          color: AppColors.accentRed,
+                                        ),
+                                      ),
+                                      if (selectedSeats.isNotEmpty) ...[
+                                        const SizedBox(width: 6),
+                                        InkWell(
+                                          onTap: () => showModalBottomSheet<void>(
+                                            context: context,
+                                            showDragHandle: true,
+                                            builder: (_) => SeatFareBreakdownSheet(
+                                              selectedSeats: selectedSeats,
+                                            ),
+                                          ),
+                                          borderRadius: BorderRadius.circular(999),
+                                          child: Container(
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 8,
+                                              vertical: 3,
+                                            ),
+                                            decoration: BoxDecoration(
+                                              color: AppColors.accentRed.withValues(alpha: 0.1),
+                                              borderRadius: BorderRadius.circular(999),
+                                            ),
+                                            child: const Row(
+                                              mainAxisSize: MainAxisSize.min,
+                                              children: [
+                                                Icon(
+                                                  Icons.info_outline_rounded,
+                                                  size: 13,
+                                                  color: AppColors.accentRed,
+                                                ),
+                                                SizedBox(width: 3),
+                                                Text(
+                                                  'Why?',
+                                                  style: TextStyle(
+                                                    fontSize: 11,
+                                                    fontWeight: FontWeight.w700,
+                                                    color: AppColors.accentRed,
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ],
                                   ),
                                 ],
                               ),

@@ -43,6 +43,7 @@ class CheckoutState {
     this.discountAmount = 0,
     this.safetyPreference,
     this.isCompanionBooking = false,
+    this.insuranceOpted = false,
     this.createdBooking,
     this.paymentOrder,
     this.isSubmitting = false,
@@ -60,6 +61,7 @@ class CheckoutState {
   final double discountAmount;
   final String? safetyPreference;
   final bool isCompanionBooking;
+  final bool insuranceOpted;
   final Map<String, dynamic>? createdBooking;
   final Map<String, dynamic>? paymentOrder;
   final bool isSubmitting;
@@ -89,6 +91,7 @@ class CheckoutState {
     double? discountAmount,
     String? safetyPreference,
     bool? isCompanionBooking,
+    bool? insuranceOpted,
     Map<String, dynamic>? createdBooking,
     Map<String, dynamic>? paymentOrder,
     bool? isSubmitting,
@@ -106,6 +109,7 @@ class CheckoutState {
       discountAmount: discountAmount ?? this.discountAmount,
       safetyPreference: safetyPreference ?? this.safetyPreference,
       isCompanionBooking: isCompanionBooking ?? this.isCompanionBooking,
+      insuranceOpted: insuranceOpted ?? this.insuranceOpted,
       createdBooking: createdBooking ?? this.createdBooking,
       paymentOrder: paymentOrder ?? this.paymentOrder,
       isSubmitting: isSubmitting ?? this.isSubmitting,
@@ -176,6 +180,10 @@ class CheckoutNotifier extends Notifier<CheckoutState> {
     state = state.copyWith(clearCoupon: true, discountAmount: 0);
   }
 
+  void setInsuranceOpted(bool opted) {
+    state = state.copyWith(insuranceOpted: opted);
+  }
+
   Future<bool> initializeBookingAndPayment(String reservationId) async {
     if (state.boardingPoint == null || state.droppingPoint == null) return false;
     state = state.copyWith(isSubmitting: true, errorMessage: null, errorCode: null);
@@ -190,6 +198,7 @@ class CheckoutNotifier extends Notifier<CheckoutState> {
         if (state.safetyPreference != null)
           'safetyPreference': state.safetyPreference,
         'isCompanionBooking': state.isCompanionBooking,
+        'insuranceOpted': state.insuranceOpted,
         'passengers': state.passengers.map((p) => p.toJson()).toList(),
       });
       final order = await _repo.createPaymentOrder(booking['id'].toString());

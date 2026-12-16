@@ -1,11 +1,19 @@
 import '../../../core/network/api_endpoints.dart';
 import '../../../core/network/dio_client.dart';
+import '../../../core/services/conductor_offline_service.dart';
 import '../models/conductor_models.dart';
 
 class ConductorRepository {
-  ConductorRepository({required DioClient dioClient}) : _dio = dioClient;
+  ConductorRepository({
+    required DioClient dioClient,
+    ConductorOfflineService? offlineService,
+  })  : _dio = dioClient,
+        _offline = offlineService ?? ConductorOfflineService();
 
   final DioClient _dio;
+  final ConductorOfflineService _offline;
+
+  ConductorOfflineService get offlineService => _offline;
 
   Future<List<ConductorAssignedTrip>> fetchAssignedTrips() async {
     final res = await _dio.get(ApiEndpoints.conductorTrips);
@@ -18,7 +26,26 @@ class ConductorRepository {
 
   Future<ConductorTripOverview> fetchTripOverview(String scheduleId) async {
     final res = await _dio.get(ApiEndpoints.conductorTripOverview(scheduleId));
-    return ConductorTripOverview.fromJson(res['data'] as Map<String, dynamic>);
+    final data = res['data'] as Map<String, dynamic>;
+    await _offline.cacheOverviewJson(scheduleId, data);
+    return ConductorTripOverview.fromJson(data);
+  }
+
+  Future<ConductorTripOverview?> loadOfflineOverview(String scheduleId) async {
+    final cached = await _offline.loadCachedOverviewJson(scheduleId);
+    if (cached == null) return null;
+    return ConductorTripOverview.fromJson(cached);
+  }
+
+  Future<Map<String, dynamic>> syncOfflineEvents(
+    String scheduleId,
+    List<Map<String, dynamic>> events,
+  ) async {
+    final res = await _dio.post(
+      ApiEndpoints.conductorSyncEvents,
+      data: {'scheduleId': scheduleId, 'events': events},
+    );
+    return res['data'] as Map<String, dynamic>? ?? const {};
   }
 
   Future<QrVerifyResult> verifyQrCode({

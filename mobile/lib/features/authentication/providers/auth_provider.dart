@@ -1,5 +1,6 @@
 import 'dart:typed_data';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:google_sign_in/google_sign_in.dart';
 import '../../../core/di/injection_container.dart';
 import '../models/user_model.dart';
 import '../repository/auth_repository.dart';
@@ -56,6 +57,28 @@ class AuthNotifier extends Notifier<AuthState> {
       final user = await _repo.login(identifier: identifier, password: password, otp: otp);
       state = AuthState(status: AuthStatus.authenticated, user: user);
       return true;
+    } catch (e) {
+      state = AuthState(status: AuthStatus.error, errorMessage: e.toString());
+      return false;
+    }
+  }
+
+  Future<bool> signInWithGoogle() async {
+    state = state.copyWith(status: AuthStatus.loading, errorMessage: null);
+    try {
+      final user = await _repo.signInWithGoogle();
+      state = AuthState(status: AuthStatus.authenticated, user: user);
+      return true;
+    } on GoogleSignInException catch (e) {
+      if (e.code == GoogleSignInExceptionCode.canceled) {
+        state = const AuthState(status: AuthStatus.unauthenticated);
+        return false;
+      }
+      state = AuthState(
+        status: AuthStatus.error,
+        errorMessage: 'Google Sign-In unavailable on this build (${e.code.name}). Please sign in via Email/OTP.',
+      );
+      return false;
     } catch (e) {
       state = AuthState(status: AuthStatus.error, errorMessage: e.toString());
       return false;

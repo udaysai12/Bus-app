@@ -7,6 +7,7 @@ class LocalStorageService {
   static const String _onboardingKey = 'lsd_onboarding_done';
   static const String _recentSearchesKey = 'lsd_recent_searches';
   static const String _darkModeKey = 'lsd_dark_mode';
+  static const String _languageKey = 'lsd_language';
 
   Future<SharedPreferences> get _prefs => SharedPreferences.getInstance();
 
@@ -17,6 +18,12 @@ class LocalStorageService {
   Future<bool> isDarkMode() async => (await _prefs).getBool(_darkModeKey) ?? false;
 
   Future<void> setDarkMode(bool enabled) async => (await _prefs).setBool(_darkModeKey, enabled);
+
+  Future<String> getPreferredLanguage() async =>
+      (await _prefs).getString(_languageKey) ?? 'en';
+
+  Future<void> setPreferredLanguage(String code) async =>
+      (await _prefs).setString(_languageKey, code);
 
   Future<List<Map<String, dynamic>>> getRecentSearches() async {
     final raw = (await _prefs).getString(_recentSearchesKey);

@@ -1,6 +1,7 @@
 import 'package:get_it/get_it.dart';
 import '../network/dio_client.dart';
 import '../network/socket_service.dart';
+import '../services/conductor_offline_service.dart';
 import '../storage/app_cache_service.dart';
 import '../storage/local_storage.dart';
 import '../storage/secure_storage.dart';
@@ -20,6 +21,7 @@ Future<void> initDependencies() async {
   sl.registerLazySingleton<SecureStorageService>(() => const SecureStorageService());
   sl.registerLazySingleton<LocalStorageService>(() => LocalStorageService());
   sl.registerLazySingleton<AppCacheService>(() => AppCacheService());
+  sl.registerLazySingleton<ConductorOfflineService>(() => ConductorOfflineService());
   sl.registerLazySingleton<SocketService>(() => SocketService());
   sl.registerLazySingleton<DioClient>(
     () => DioClient(
@@ -51,7 +53,10 @@ Future<void> initDependencies() async {
     () => BookingRepository(dioClient: sl<DioClient>()),
   );
   sl.registerLazySingleton<ConductorRepository>(
-    () => ConductorRepository(dioClient: sl<DioClient>()),
+    () => ConductorRepository(
+      dioClient: sl<DioClient>(),
+      offlineService: sl<ConductorOfflineService>(),
+    ),
   );
   sl.registerLazySingleton<DriverRepository>(
     () => DriverRepository(dioClient: sl<DioClient>()),

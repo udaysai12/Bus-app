@@ -6,6 +6,7 @@ import '../../../../core/extensions/datetime_extension.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/widgets/common_app_bar.dart';
 import '../../../../core/widgets/common_scaffold.dart';
+import '../../../../core/widgets/live_bus_osm_map.dart';
 import '../../../../core/widgets/show_snack_bar.dart';
 import '../../../../core/widgets/state_views.dart';
 import '../../../authentication/authentication.dart';
@@ -387,13 +388,7 @@ class _DriverTripsScreenState extends ConsumerState<DriverTripsScreen> {
                                       onPressed: () async {
                                         final ok = await ref
                                             .read(driverProvider.notifier)
-                                            .sendGpsPing(
-                                              scheduleId: trip.scheduleId,
-                                              latitude: 17.4485,
-                                              longitude: 78.3908,
-                                              speedKmh: 65,
-                                              stopName: 'Highway Toll Plaza',
-                                            );
+                                            .sendDeviceGpsPing(trip.scheduleId);
                                         if (ok) {
                                           ShowSnackBar.success('Live GPS location broadcast');
                                         }
@@ -401,6 +396,59 @@ class _DriverTripsScreenState extends ConsumerState<DriverTripsScreen> {
                                       icon: const Icon(Icons.my_location_rounded, size: 17),
                                       label: const Text('Send GPS Ping'),
                                     ),
+                                  if (trip.status == 'IN_TRANSIT')
+                                    OutlinedButton.icon(
+                                      onPressed: () async {
+                                        final active = await ref
+                                            .read(driverProvider.notifier)
+                                            .toggleAutoGps(trip.scheduleId);
+                                        if (active) {
+                                          ShowSnackBar.success('Auto Live GPS stream enabled');
+                                        } else {
+                                          ShowSnackBar.info('Auto Live GPS stream paused');
+                                        }
+                                      },
+                                      icon: Icon(
+                                        state.autoGpsScheduleId == trip.scheduleId
+                                            ? Icons.sensors_rounded
+                                            : Icons.sensors_off_rounded,
+                                        size: 17,
+                                        color: state.autoGpsScheduleId == trip.scheduleId
+                                            ? AppColors.success
+                                            : AppColors.secondaryText,
+                                      ),
+                                      label: Text(
+                                        state.autoGpsScheduleId == trip.scheduleId
+                                            ? 'Auto GPS: ON'
+                                            : 'Auto GPS: OFF',
+                                      ),
+                                    ),
+                                  OutlinedButton.icon(
+                                    onPressed: () => showModalBottomSheet<void>(
+                                      context: context,
+                                      showDragHandle: true,
+                                      builder: (_) => Padding(
+                                        padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
+                                        child: LiveBusOsmMap(
+                                          latitude: state.autoGpsScheduleId == trip.scheduleId
+                                              ? state.lastLat ?? trip.latestLatitude
+                                              : trip.latestLatitude,
+                                          longitude: state.autoGpsScheduleId == trip.scheduleId
+                                              ? state.lastLng ?? trip.latestLongitude
+                                              : trip.latestLongitude,
+                                          speedKmh: state.autoGpsScheduleId == trip.scheduleId
+                                              ? state.lastSpeedKmh ?? trip.latestSpeedKmh
+                                              : trip.latestSpeedKmh,
+                                          nextStop: trip.latestStopName ?? trip.destinationCity,
+                                          title: '${trip.originCity} → ${trip.destinationCity}',
+                                          subtitle: '${trip.busName} • ${trip.busNumber}',
+                                          height: 260,
+                                        ),
+                                      ),
+                                    ),
+                                    icon: const Icon(Icons.map_outlined, size: 17),
+                                    label: const Text('Route Map'),
+                                  ),
                                   if (trip.status == 'IN_TRANSIT')
                                     OutlinedButton.icon(
                                       onPressed: () => ref

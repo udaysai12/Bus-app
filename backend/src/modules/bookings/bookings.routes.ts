@@ -21,5 +21,8 @@ router.post('/:bookingId/reschedule', validateRequest({ body: rescheduleBookingS
 router.post('/:bookingId/share', controller.shareJourney);
 router.post('/:bookingId/luggage-tags', validateRequest({ body: createLuggageSchema }), controller.createLuggage);
 router.get('/:bookingId/luggage-tags', controller.listLuggage);
+router.get('/:bookingId/crew', controller.getCrew);
+router.post('/:bookingId/masked-call', controller.maskedCall);
+router.post('/:bookingId/resend-ticket', controller.resendTicket);
 
 export default router;

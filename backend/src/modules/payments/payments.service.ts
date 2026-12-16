@@ -21,6 +21,7 @@ import {
   recordBookingLedger,
 } from '../finance/ledger.helper';
 import { sendPushToUser } from '../notifications/fcm.service';
+import { dispatchTicketDelivery } from '../notifications/messaging.service';
 import {
   checkAndNotifyMultiBookingDiscount,
   sendRecommendedTripNotification,
@@ -173,6 +174,14 @@ async function finalizePaymentSuccess(
     payment.bookingId
   );
   void sendRecommendedTripNotification(payment.booking.userId);
+  void dispatchTicketDelivery({
+    bookingId: payment.bookingId,
+    userId: payment.booking.userId,
+    phone: payment.booking.contactPhone,
+    pnr: payment.booking.pnr,
+    routeLabel: `${payment.booking.schedule.route.originCity.name} -> ${payment.booking.schedule.route.destinationCity.name}`,
+    departureIso: payment.booking.schedule.departureTime.toISOString(),
+  });
 
   return { payment: confirmed, bookingStatus: BookingStatus.CONFIRMED, alreadyProcessed: false };
 }

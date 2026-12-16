@@ -198,6 +198,8 @@ export async function getScheduleSeats(
       departureTime: schedule.departureTime,
       operatorId: schedule.bus.operatorId,
       routeId: schedule.routeId,
+      fromStopOrder,
+      toStopOrder,
       fareRules,
       festivals,
       now,

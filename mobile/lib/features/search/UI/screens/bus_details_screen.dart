@@ -9,6 +9,7 @@ import '../../../../core/widgets/common_scaffold.dart';
 import '../../../../core/widgets/motion_widgets.dart';
 import '../../models/bus_schedule_model.dart';
 import '../widgets/bus_details_widgets.dart';
+import '../widgets/bus_reliability_badge.dart';
 
 class BusDetailsScreen extends StatelessWidget {
   const BusDetailsScreen({super.key, required this.schedule});
@@ -33,6 +34,11 @@ class BusDetailsScreen extends StatelessWidget {
                 AnimatedStaggerItem(
                   index: 0,
                   child: BusHeroShowcaseCard(schedule: schedule),
+                ),
+                const SizedBox(height: 12),
+                AnimatedStaggerItem(
+                  index: 1,
+                  child: BusReliabilityBadge(busId: schedule.busId),
                 ),
                 const SizedBox(height: 14),
                 AnimatedStaggerItem(

@@ -13,6 +13,9 @@ class DriverAssignedTrip {
     this.latestInspectionPassed,
     this.latestStopName,
     this.lastGpsAt,
+    this.latestLatitude,
+    this.latestLongitude,
+    this.latestSpeedKmh,
   });
 
   final String scheduleId;
@@ -28,6 +31,9 @@ class DriverAssignedTrip {
   final bool? latestInspectionPassed;
   final String? latestStopName;
   final DateTime? lastGpsAt;
+  final double? latestLatitude;
+  final double? latestLongitude;
+  final double? latestSpeedKmh;
 
   factory DriverAssignedTrip.fromJson(Map<String, dynamic> json) {
     final bus = json['bus'] as Map<String, dynamic>? ?? const {};
@@ -54,6 +60,9 @@ class DriverAssignedTrip {
       lastGpsAt: gps?['recordedAt'] != null
           ? DateTime.tryParse(gps!['recordedAt'].toString())?.toLocal()
           : null,
+      latestLatitude: (gps?['latitude'] as num?)?.toDouble(),
+      latestLongitude: (gps?['longitude'] as num?)?.toDouble(),
+      latestSpeedKmh: (gps?['speedKmh'] as num?)?.toDouble(),
     );
   }
 }

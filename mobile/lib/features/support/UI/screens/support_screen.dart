@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:speech_to_text/speech_to_text.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../../../app/routes/app_navigator.dart';
 import '../../../../app/routes/route_names.dart';
@@ -7,6 +8,7 @@ import '../../../../core/config/app_constants.dart';
 import '../../../../core/di/injection_container.dart';
 import '../../../../core/network/api_endpoints.dart';
 import '../../../../core/network/dio_client.dart';
+import '../../../../core/services/app_localizations.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/utils/screen_adapter.dart';
 import '../../../../core/widgets/app_button.dart';
@@ -32,6 +34,8 @@ class SupportScreen extends ConsumerStatefulWidget {
 
 class _SupportScreenState extends ConsumerState<SupportScreen> {
   final _searchCtrl = TextEditingController();
+  final SpeechToText _speech = SpeechToText();
+  bool _isListening = false;
 
   int _tabIndex = 0;
   String _searchQuery = '';
@@ -51,8 +55,49 @@ class _SupportScreenState extends ConsumerState<SupportScreen> {
 
   @override
   void dispose() {
+    _speech.stop();
     _searchCtrl.dispose();
     super.dispose();
+  }
+
+  Future<void> _toggleVoiceHelp() async {
+    if (_isListening) {
+      await _speech.stop();
+      if (mounted) setState(() => _isListening = false);
+      return;
+    }
+    try {
+      final ok = await _speech.initialize(
+        onStatus: (st) {
+          if ((st == 'done' || st == 'notListening') && mounted) {
+            setState(() => _isListening = false);
+          }
+        },
+        onError: (_) {
+          if (mounted) setState(() => _isListening = false);
+        },
+      );
+      if (!ok) {
+        ShowSnackBar.warning('Voice input unavailable on this device');
+        return;
+      }
+      setState(() => _isListening = true);
+      final locale = AppStrings.speechLocaleFor(ref.read(languageProvider));
+      await _speech.listen(
+        localeId: locale,
+        listenFor: const Duration(seconds: 6),
+        onResult: (r) {
+          if (!mounted) return;
+          setState(() {
+            _searchCtrl.text = r.recognizedWords;
+            _searchQuery = r.recognizedWords;
+            if (r.finalResult) _isListening = false;
+          });
+        },
+      );
+    } catch (_) {
+      if (mounted) setState(() => _isListening = false);
+    }
   }
 
   Future<void> _loadFaqs({bool forceRefresh = false}) async {
@@ -271,7 +316,15 @@ class _SupportScreenState extends ConsumerState<SupportScreen> {
                       setState(() => _searchQuery = '');
                     },
                   )
-                : null,
+                : IconButton(
+                    tooltip: 'Voice FAQ Search',
+                    onPressed: _toggleVoiceHelp,
+                    icon: Icon(
+                      _isListening ? Icons.graphic_eq_rounded : Icons.mic_none_rounded,
+                      size: 20,
+                      color: _isListening ? AppColors.accentRed : null,
+                    ),
+                  ),
           ),
         ),
         const SizedBox(height: 18),

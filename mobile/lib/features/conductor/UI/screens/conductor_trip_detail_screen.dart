@@ -496,6 +496,46 @@ class _ConductorTripDetailScreenState
                 : Column(
                     children: [
                       _OverviewCountsBar(counts: overview.counts),
+                      if (state.isOfflineMode || state.pendingSyncCount > 0)
+                        Container(
+                          width: double.infinity,
+                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                          color: AppColors.warning.withValues(alpha: 0.14),
+                          child: Row(
+                            children: [
+                              const Icon(
+                                Icons.offline_bolt_rounded,
+                                size: 17,
+                                color: AppColors.warning,
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Text(
+                                  state.isOfflineMode
+                                      ? 'Encrypted Offline Manifest Active (${state.pendingSyncCount} queued)'
+                                      : '${state.pendingSyncCount} offline action(s) pending sync',
+                                  style: const TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ),
+                              TextButton(
+                                onPressed: state.isSyncingOffline
+                                    ? null
+                                    : () async {
+                                        final synced = await ref
+                                            .read(conductorProvider.notifier)
+                                            .syncOfflineEvents(widget.scheduleId);
+                                        if (synced > 0) {
+                                          ShowSnackBar.success('Synced $synced offline event(s)');
+                                        }
+                                      },
+                                child: Text(state.isSyncingOffline ? 'Syncing...' : 'Sync Now'),
+                              ),
+                            ],
+                          ),
+                        ),
                       Material(
                         color: scheme.surface,
                         child: const TabBar(

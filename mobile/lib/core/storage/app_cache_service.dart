@@ -35,7 +35,7 @@ class AppCacheService {
       if (!mem.isExpired || allowExpired) {
         return mem.data;
       }
-      _memory.remove(key);
+      return null;
     }
 
     try {
@@ -53,7 +53,6 @@ class AppCacheService {
       final data = decoded['data'];
       final expired = DateTime.now().millisecondsSinceEpoch > expiresAtMs;
       if (expired && !allowExpired) {
-        await prefs.remove('$_diskPrefix$key');
         return null;
       }
 

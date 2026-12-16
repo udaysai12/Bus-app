@@ -1,12 +1,14 @@
 import 'package:flutter/material.dart';
 import '../../../../app/routes/app_navigator.dart';
 import '../../../../app/routes/route_names.dart';
+import '../../../../core/di/injection_container.dart';
 import '../../../../core/utils/ticket_document_service.dart';
 import '../../../../core/widgets/app_button.dart';
 import '../../../../core/widgets/common_app_bar.dart';
 import '../../../../core/widgets/common_scaffold.dart';
 import '../../../../core/widgets/motion_widgets.dart';
 import '../../../../core/widgets/show_snack_bar.dart';
+import '../../../search/search.dart';
 import '../widgets/booking_confirmation_widgets.dart';
 
 class BookingConfirmationScreen extends StatefulWidget {
@@ -138,7 +140,53 @@ class _BookingConfirmationScreenState extends State<BookingConfirmationScreen> {
                     ),
                     subtitle: const Text('Search reverse route schedules & smart return options'),
                     trailing: const Icon(Icons.chevron_right_rounded),
-                    onTap: () => AppNavigator.resetRoot(context, AppRoutes.home),
+                    onTap: () async {
+                      final sch = widget.booking['schedule'] as Map<String, dynamic>? ?? const {};
+                      final route = sch['route'] as Map<String, dynamic>? ?? const {};
+                      final orig = route['originCityId']?.toString() ?? '';
+                      final dest = route['destinationCityId']?.toString() ?? '';
+                      if (orig.isNotEmpty && dest.isNotEmpty) {
+                        try {
+                          final options = await sl<SearchRepository>().getReturnOptions(
+                            originCityId: orig,
+                            destinationCityId: dest,
+                            outboundArrivalTime: sch['arrivalTime']?.toString(),
+                          );
+                          if (context.mounted && options.isNotEmpty) {
+                            await showModalBottomSheet<void>(
+                              context: context,
+                              showDragHandle: true,
+                              builder: (ctx) => ListView(
+                                shrinkWrap: true,
+                                padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
+                                children: [
+                                  const Text(
+                                    'Smart Return Options',
+                                    style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16),
+                                  ),
+                                  const SizedBox(height: 10),
+                                  ...options.take(5).map(
+                                    (s) => ListTile(
+                                      title: Text('${s.operatorName} • ${s.busName}'),
+                                      subtitle: Text('${s.availableSeats} seats left'),
+                                      trailing: Text('₹${s.startingFare.round()}'),
+                                      onTap: () {
+                                        Navigator.pop(ctx);
+                                        AppNavigator.push(context, AppRoutes.busDetails, extra: s);
+                                      },
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            );
+                            return;
+                          }
+                        } catch (_) {}
+                      }
+                      if (context.mounted) {
+                        AppNavigator.resetRoot(context, AppRoutes.home);
+                      }
+                    },
                   ),
                 ),
               ],

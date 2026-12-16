@@ -19,6 +19,7 @@ export const createBookingSchema = z.object({
   gstNumber: z.string().trim().max(30).optional(),
   gstCompanyName: z.string().trim().max(120).optional(),
   assistanceNotes: z.string().trim().max(400).optional(),
+  insuranceOpted: z.boolean().optional().default(false),
   fareQuoteId: z.string().uuid().optional(),
   roundTripGroupId: z.string().uuid().optional(),
   idempotencyKey: z.string().min(6).max(128).optional(),

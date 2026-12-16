@@ -2,14 +2,17 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../app/routes/app_navigator.dart';
 import '../../../../app/routes/route_names.dart';
+import '../../../../core/di/injection_container.dart';
 import '../../../../core/extensions/datetime_extension.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/widgets/common_app_bar.dart';
 import '../../../../core/widgets/common_scaffold.dart';
 import '../../../../core/widgets/motion_widgets.dart';
+import '../../../../core/widgets/show_snack_bar.dart';
 import '../../../../core/widgets/state_views.dart';
 import '../../../locations/locations.dart';
 import '../../providers/search_provider.dart';
+import '../../repository/search_repository.dart';
 import '../widgets/bus_card_widget.dart';
 import '../widgets/filter_sheet_widget.dart';
 
@@ -25,6 +28,51 @@ class _SearchResultsScreenState extends ConsumerState<SearchResultsScreen> {
   void initState() {
     super.initState();
     Future.microtask(() => ref.read(searchResultsProvider.notifier).search());
+  }
+
+  Future<void> _openReturnOptions(TripQueryState trip) async {
+    if (trip.origin == null || trip.destination == null) return;
+    try {
+      final options = await sl<SearchRepository>().getReturnOptions(
+        originCityId: trip.origin!.id,
+        destinationCityId: trip.destination!.id,
+        returnDate: trip.returnDate?.toIso8601String().split('T').first,
+      );
+      if (!mounted) return;
+      if (options.isEmpty) {
+        ShowSnackBar.info('No return buses found for the chosen return date.');
+        return;
+      }
+      await showModalBottomSheet<void>(
+        context: context,
+        showDragHandle: true,
+        builder: (ctx) => ListView(
+          shrinkWrap: true,
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
+          children: [
+            Text(
+              'Return Coaches (${trip.destination!.name} → ${trip.origin!.name})',
+              style: Theme.of(ctx).textTheme.titleMedium,
+            ),
+            const SizedBox(height: 10),
+            ...options.map(
+              (s) => Padding(
+                padding: const EdgeInsets.only(bottom: 10),
+                child: BusCardWidget(
+                  schedule: s,
+                  onTap: () {
+                    Navigator.pop(ctx);
+                    AppNavigator.push(context, AppRoutes.busDetails, extra: s);
+                  },
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+    } catch (e) {
+      ShowSnackBar.error(e.toString());
+    }
   }
 
   Future<void> _openFilters() async {
@@ -66,6 +114,28 @@ class _SearchResultsScreenState extends ConsumerState<SearchResultsScreen> {
       ),
       body: Column(
         children: [
+          if (trip.returnDate != null)
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+              color: AppColors.accentRed.withValues(alpha: 0.08),
+              child: Row(
+                children: [
+                  const Icon(Icons.swap_horiz_rounded, size: 18, color: AppColors.accentRed),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      'Round-Trip: Return ${trip.returnDate!.formattedDayDate}',
+                      style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
+                    ),
+                  ),
+                  TextButton(
+                    onPressed: () => _openReturnOptions(trip),
+                    child: const Text('Return Buses'),
+                  ),
+                ],
+              ),
+            ),
           Container(
             height: 52,
             padding: const EdgeInsets.symmetric(vertical: 8),

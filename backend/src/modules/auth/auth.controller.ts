@@ -87,3 +87,19 @@ export async function resetPassword(
     next(err);
   }
 }
+
+export async function googleLogin(
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  try {
+    const result = await authService.loginWithGoogle(req.body, {
+      userAgent: req.headers['user-agent'],
+      ipAddress: req.ip,
+    });
+    sendSuccess(res, result, 'Google login successful');
+  } catch (err) {
+    next(err);
+  }
+}

@@ -15,6 +15,7 @@ import '../../../../core/utils/formatters.dart';
 import '../../../../core/utils/ticket_document_service.dart';
 import '../../../../core/widgets/common_app_bar.dart';
 import '../../../../core/widgets/common_scaffold.dart';
+import '../../../../core/widgets/live_bus_osm_map.dart';
 import '../../../../core/widgets/show_snack_bar.dart';
 import '../../../booking_confirmation/booking_confirmation.dart';
 import '../../../booking_summary/booking_summary.dart';
@@ -31,8 +32,75 @@ class BookingDetailScreen extends ConsumerStatefulWidget {
 
 class _BookingDetailScreenState extends ConsumerState<BookingDetailScreen> {
   Map<String, dynamic>? _tracking;
+  Map<String, dynamic>? _crew;
   bool _loadingTrack = false;
+  bool _loadingCrew = false;
+  bool _resendingTicket = false;
   bool _resumingPayment = false;
+
+  Future<void> _fetchCrew() async {
+    final bookingId = widget.booking['id']?.toString() ?? '';
+    if (bookingId.isEmpty || _loadingCrew) return;
+    setState(() => _loadingCrew = true);
+    try {
+      final res = await sl<DioClient>().get(ApiEndpoints.bookingCrew(bookingId));
+      if (mounted) {
+        setState(() {
+          _crew = res['data'] as Map<String, dynamic>?;
+          _loadingCrew = false;
+        });
+      }
+    } catch (e) {
+      if (mounted) setState(() => _loadingCrew = false);
+      ShowSnackBar.error(e.toString());
+    }
+  }
+
+  Future<void> _initiateMaskedCall(String role) async {
+    final bookingId = widget.booking['id']?.toString() ?? '';
+    if (bookingId.isEmpty) return;
+    try {
+      final res = await sl<DioClient>().post(
+        ApiEndpoints.bookingMaskedCall(bookingId),
+        data: {'targetRole': role},
+      );
+      final data = res['data'] as Map<String, dynamic>? ?? const {};
+      if (!mounted) return;
+      await showDialog<void>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('Masked Voice Bridge'),
+          content: Text(
+            'Calling ${data['targetName'] ?? role} via dispatch bridge ${data['bridgeNumber'] ?? ''}.\n\n'
+            'Recipient shown: ${data['maskedRecipient'] ?? 'Protected'}\n'
+            '${data['notice'] ?? 'Your personal phone number remains hidden.'}',
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Done')),
+          ],
+        ),
+      );
+    } catch (e) {
+      ShowSnackBar.error(e.toString());
+    }
+  }
+
+  Future<void> _resendSmsWhatsapp() async {
+    final bookingId = widget.booking['id']?.toString() ?? '';
+    if (bookingId.isEmpty || _resendingTicket) return;
+    setState(() => _resendingTicket = true);
+    try {
+      await sl<DioClient>().post(
+        ApiEndpoints.bookingResendTicket(bookingId),
+        data: {'channels': ['SMS', 'WHATSAPP']},
+      );
+      ShowSnackBar.success('E-ticket dispatched via SMS & WhatsApp');
+    } catch (e) {
+      ShowSnackBar.error(e.toString());
+    } finally {
+      if (mounted) setState(() => _resendingTicket = false);
+    }
+  }
 
   Future<void> _fetchTracking() async {
     final scheduleId = widget.booking['scheduleId']?.toString();
@@ -665,9 +733,34 @@ class _BookingDetailScreenState extends ConsumerState<BookingDetailScreen> {
                     );
                   }),
                   const Divider(height: 20),
-                  Text(
-                    'Amount: ${AppFormatters.currencyExact(totalAmount)}',
-                    style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 6,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      Text(
+                        'Amount: ${AppFormatters.currencyExact(totalAmount)}',
+                        style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16),
+                      ),
+                      if (b['insuranceOpted'] == true)
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                          decoration: BoxDecoration(
+                            color: AppColors.success.withValues(alpha: 0.12),
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: Text(
+                            b['insurancePolicyRef']?.toString().isNotEmpty == true
+                                ? 'Insured • ${b['insurancePolicyRef']}'
+                                : 'Travel Insured',
+                            style: const TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w700,
+                              color: AppColors.success,
+                            ),
+                          ),
+                        ),
+                    ],
                   ),
                 ],
               ),
@@ -783,6 +876,16 @@ class _BookingDetailScreenState extends ConsumerState<BookingDetailScreen> {
                     icon: const Icon(Icons.luggage_outlined, size: 17),
                     label: const Text('Luggage QR'),
                   ),
+                  OutlinedButton.icon(
+                    onPressed: _resendingTicket ? null : _resendSmsWhatsapp,
+                    icon: const Icon(Icons.sms_outlined, size: 17),
+                    label: Text(_resendingTicket ? 'Sending...' : 'SMS / WhatsApp'),
+                  ),
+                  OutlinedButton.icon(
+                    onPressed: _loadingCrew ? null : _fetchCrew,
+                    icon: const Icon(Icons.badge_outlined, size: 17),
+                    label: Text(_loadingCrew ? 'Loading Crew...' : 'Trip Crew & Call'),
+                  ),
                   if (status == 'CONFIRMED')
                     OutlinedButton.icon(
                       onPressed: _openRescheduleInfo,
@@ -793,21 +896,79 @@ class _BookingDetailScreenState extends ConsumerState<BookingDetailScreen> {
               ),
             ),
           ],
-          if (_tracking != null)
+          if (_crew != null)
             Card(
               margin: const EdgeInsets.only(bottom: 14),
-              child: ListTile(
-                leading: Icon(
-                  _tracking!['isStale'] == true ? Icons.gps_off_rounded : Icons.gps_fixed,
-                  color: _tracking!['isStale'] == true ? AppColors.warning : AppColors.success,
-                ),
-                title: Text('Live Bus Status: ${_tracking!['status']}'),
-                subtitle: Text(
-                  _tracking!['staleWarning']?.toString() ??
-                      'Next stop: ${_tracking!['nextStop']}',
+              child: Padding(
+                padding: const EdgeInsets.all(14),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        const Icon(Icons.badge_outlined, size: 18, color: AppColors.accentRed),
+                        const SizedBox(width: 8),
+                        const Expanded(
+                          child: Text(
+                            'Assigned Trip Crew (Privacy Protected)',
+                            style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13.5),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    for (final entry in [
+                      ('Conductor', 'CONDUCTOR', _crew!['conductor']),
+                      ('Driver', 'DRIVER', _crew!['driver']),
+                    ])
+                      if (entry.$3 is Map<String, dynamic>)
+                        Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 4),
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  '${entry.$1}: ${(entry.$3 as Map)['name'] ?? 'Assigned'} (${(entry.$3 as Map)['maskedPhone'] ?? 'Protected'})',
+                                  style: const TextStyle(fontSize: 12.5),
+                                ),
+                              ),
+                              TextButton.icon(
+                                onPressed: () => _initiateMaskedCall(entry.$2),
+                                icon: const Icon(Icons.call_outlined, size: 16),
+                                label: const Text('Masked Call'),
+                              ),
+                            ],
+                          ),
+                        )
+                      else
+                        Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 2),
+                          child: Text(
+                            '${entry.$1}: Not assigned yet',
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: Theme.of(context).colorScheme.onSurfaceVariant,
+                            ),
+                          ),
+                        ),
+                  ],
                 ),
               ),
             ),
+          if (_tracking != null) ...[
+            LiveBusOsmMap(
+              latitude: (_tracking!['latitude'] as num?)?.toDouble(),
+              longitude: (_tracking!['longitude'] as num?)?.toDouble(),
+              speedKmh: (_tracking!['speedKmh'] as num?)?.toDouble(),
+              isStale: _tracking!['isStale'] == true,
+              nextStop: _tracking!['nextStop']?.toString(),
+              title: 'Live Bus Status: ${_tracking!['status']}',
+              subtitle: _tracking!['staleWarning']?.toString() ??
+                  'Next stop: ${_tracking!['nextStop']}',
+              height: 210,
+            ),
+            const SizedBox(height: 14),
+          ],
           BookingDetailActionRow(actions: actions),
         ],
       ),

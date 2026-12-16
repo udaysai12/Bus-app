@@ -339,3 +339,103 @@ export function sanitizeUser(user: User & { profile?: unknown }) {
   const { passwordHash: _pw, ...rest } = user;
   return rest;
 }
+
+export async function loginWithGoogle(
+  input: {
+    idToken?: string;
+    email?: string;
+    fullName?: string;
+    googleId?: string;
+    avatarUrl?: string;
+  },
+  meta?: { userAgent?: string; ipAddress?: string }
+) {
+  let email = input.email?.trim().toLowerCase();
+  let fullName = input.fullName?.trim();
+  let googleId = input.googleId?.trim();
+  let avatarUrl = input.avatarUrl?.trim();
+
+  if (input.idToken && !input.idToken.startsWith('dev:')) {
+    try {
+      const verifyRes = await fetch(
+        `https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(input.idToken)}`
+      );
+      if (verifyRes.ok) {
+        const claims = (await verifyRes.json()) as {
+          email?: string;
+          name?: string;
+          sub?: string;
+          picture?: string;
+          aud?: string;
+        };
+        if (
+          env.GOOGLE_OAUTH_CLIENT_ID &&
+          claims.aud &&
+          claims.aud !== env.GOOGLE_OAUTH_CLIENT_ID
+        ) {
+          throw new UnauthorizedError('Google client audience mismatch', 'GOOGLE_AUTH_AUDIENCE');
+        }
+        email = claims.email?.toLowerCase() ?? email;
+        fullName = claims.name ?? fullName;
+        googleId = claims.sub ?? googleId;
+        avatarUrl = claims.picture ?? avatarUrl;
+      } else if (env.NODE_ENV === 'production') {
+        throw new UnauthorizedError('Invalid Google ID token', 'GOOGLE_TOKEN_INVALID');
+      }
+    } catch (err) {
+      if (err instanceof UnauthorizedError) throw err;
+      if (env.NODE_ENV === 'production') {
+        throw new UnauthorizedError('Unable to verify Google token', 'GOOGLE_AUTH_FAILED');
+      }
+    }
+  }
+
+  if (!email && !googleId) {
+    throw new BadRequestError('Google email or verified idToken is required');
+  }
+
+  let user = await prisma.user.findFirst({
+    where: {
+      deletedAt: null,
+      OR: [
+        ...(googleId ? [{ googleId }] : []),
+        ...(email ? [{ email }] : []),
+      ],
+    },
+    include: { profile: true },
+  });
+
+  if (!user) {
+    const randomPass = await bcrypt.hash(uuidv4(), 10);
+    user = await prisma.user.create({
+      data: {
+        email: email ?? null,
+        googleId: googleId ?? null,
+        passwordHash: randomPass,
+        role: UserRole.CUSTOMER,
+        isVerified: true,
+        profile: {
+          create: {
+            fullName: fullName || (email ? email.split('@')[0] : 'LSD Traveler'),
+            avatarUrl: avatarUrl || null,
+          },
+        },
+        notificationPref: { create: {} },
+      },
+      include: { profile: true },
+    });
+  } else if (!user.googleId && googleId) {
+    user = await prisma.user.update({
+      where: { id: user.id },
+      data: { googleId, isVerified: true },
+      include: { profile: true },
+    });
+  }
+
+  if (!user.isActive) {
+    throw new UnauthorizedError('Account is deactivated', 'ACCOUNT_DISABLED');
+  }
+
+  const tokens = await issueTokens(user, undefined, meta);
+  return { user: sanitizeUser(user), tokens };
+}

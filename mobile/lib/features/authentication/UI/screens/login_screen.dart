@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import '../../../../app/routes/app_navigator.dart';
 import '../../../../app/routes/route_names.dart';
 import '../../../../core/di/injection_container.dart';
+import '../../../../core/services/app_localizations.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/utils/validators.dart';
 import '../../../../core/widgets/common_scaffold.dart';
@@ -88,6 +89,23 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       );
     } else {
       ShowSnackBar.error(ref.read(authProvider).errorMessage ?? 'Login failed');
+    }
+  }
+
+  Future<void> _signInWithGoogle() async {
+    final ok = await ref.read(authProvider.notifier).signInWithGoogle();
+    if (!mounted) return;
+    if (ok) {
+      ShowSnackBar.success('Signed in with Google');
+      AppNavigator.completeAuth(
+        context,
+        userRole: ref.read(authProvider).user?.role,
+      );
+    } else {
+      final err = ref.read(authProvider).errorMessage;
+      if (err != null && err.isNotEmpty) {
+        ShowSnackBar.error(err);
+      }
     }
   }
 
@@ -286,7 +304,42 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                           isLoading: auth.isLoading,
                           onPressed: _submit,
                         ),
-                        const SizedBox(height: 28),
+                        const SizedBox(height: 14),
+                        Row(
+                          children: [
+                            Expanded(child: Divider(color: Colors.grey.shade300)),
+                            Padding(
+                              padding: const EdgeInsets.symmetric(horizontal: 10),
+                              child: Text(
+                                'OR',
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w700,
+                                  color: Colors.grey.shade500,
+                                ),
+                              ),
+                            ),
+                            Expanded(child: Divider(color: Colors.grey.shade300)),
+                          ],
+                        ),
+                        const SizedBox(height: 14),
+                        SizedBox(
+                          width: double.infinity,
+                          height: 52,
+                          child: OutlinedButton.icon(
+                            onPressed: auth.isLoading ? null : _signInWithGoogle,
+                            style: OutlinedButton.styleFrom(
+                              shape: const StadiumBorder(),
+                              side: BorderSide(color: Colors.grey.shade300),
+                            ),
+                            icon: const Icon(Icons.g_mobiledata_rounded, size: 28, color: AppColors.accentRed),
+                            label: Text(
+                              ref.watch(stringsProvider).tr('continue_google'),
+                              style: const TextStyle(fontWeight: FontWeight.w700),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 22),
                         Wrap(
                           alignment: WrapAlignment.center,
                           crossAxisAlignment: WrapCrossAlignment.center,

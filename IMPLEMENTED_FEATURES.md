@@ -132,3 +132,13 @@ This document details all implemented features across the **Backend (`backend/`)
   - `test/conductor_test.dart` — Role routing (`CONDUCTOR` vs `CUSTOMER`), `/conductor/trips` redirect guard, `ConductorTripsScreen`, `ConductorTripDetailScreen`, `TicketQrCard`, `TripChatScreen`.
   - `test/phases_test.dart` — `SeatModel` `BLOCKED`/`NON_SEAT` non-selectability, `DRIVER` routing & `/driver/trips` redirect guard, `DriverTripsScreen`.
   - `test/auth_flow_test.dart`, `test/navigation_test.dart`, `test/services_test.dart`, `test/support_profile_test.dart`, `test/responsive_screens_test.dart`.
+  - `test/new_features_test.dart` — Telugu/Hindi/English `AppStrings`, travel insurance fare calculation (`₹15/seat`), `ConductorOfflineService` encrypted manifest verification + offline queue, `SeatFareBreakdownSheet`, and `LiveBusOsmMap`.
+
+---
+
+## 8. Enterprise & Remaining Spec Additions
+- **Interactive Live Bus Map & Auto GPS (`live_bus_osm_map.dart`, `driver_provider.dart`):** OpenStreetMap live telemetry map for passengers & drivers + continuous `geolocator` distance-filtered background GPS streaming (`Auto GPS: ON/OFF`).
+- **Encrypted Offline Conductor Queue (`conductor_offline_service.dart`):** `FlutterSecureStorage` encrypted manifest cache, offline PNR/QR validation, and idempotent replay via `POST /conductor/sync-events`.
+- **Google Sign-In & Multilingual + Voice Assistance (`auth_repository.dart`, `app_localizations.dart`):** `POST /api/v1/auth/google` OAuth sign-in, English (`en`) / Telugu (`te`) / Hindi (`hi`) UI localization, and `speech_to_text` voice city & FAQ search.
+- **Masked Crew Calling, SMS/WhatsApp Resend & Travel Insurance (`messaging.service.ts`, `booking_detail_screen.dart`, `booking_summary_screen.dart`):** Dispatch bridge masked voice calls (`GET /bookings/:id/crew`, `POST /bookings/:id/masked-call`), SMS/WhatsApp e-ticket dispatch (`POST /bookings/:id/resend-ticket`, `CommunicationLog`), and `₹15/seat` travel protection policy (`insuranceOpted`, `insurancePolicyRef`).
+- **Pricing Transparency, Service Reliability & ERP Intelligence (`operationsErp.service.ts`, `finance/page.tsx`, `designer/page.tsx`, `OffersSection.tsx`):** Itemized seat fare tooltip (`Why?`), bus reliability score badge (`GET /buses/:id/reliability`), manual fare override + `FareOverrideAudit`, stackable/per-day coupon ROI analytics, bus replacement seat-mapping preview, plus ERP expenses, maintenance, staff attendance, revenue leakage alerts, and AI demand forecasting (`tests/erpFeatures.test.ts`).

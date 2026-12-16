@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
+import 'package:google_sign_in/google_sign_in.dart';
 import '../../../core/network/api_endpoints.dart';
 import '../../../core/network/dio_client.dart';
 import '../../../core/network/socket_service.dart';
@@ -50,6 +51,28 @@ class AuthRepository {
         'identifier': identifier,
         if (password != null) 'password': password,
         if (otp != null) 'otp': otp,
+      },
+    );
+    return _handleAuthPayload(res['data'] as Map<String, dynamic>);
+  }
+
+  static bool _googleInitialized = false;
+
+  Future<UserModel> signInWithGoogle() async {
+    if (!_googleInitialized) {
+      await GoogleSignIn.instance.initialize();
+      _googleInitialized = true;
+    }
+    final account = await GoogleSignIn.instance.authenticate();
+    final idToken = account.authentication.idToken;
+    final res = await _dio.post(
+      ApiEndpoints.googleLogin,
+      data: {
+        if (idToken != null && idToken.isNotEmpty) 'idToken': idToken,
+        'email': account.email,
+        'fullName': account.displayName ?? account.email.split('@').first,
+        'googleId': account.id,
+        if (account.photoUrl != null) 'avatarUrl': account.photoUrl,
       },
     );
     return _handleAuthPayload(res['data'] as Map<String, dynamic>);

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../app/routes/app_navigator.dart';
 import '../../../../app/routes/route_names.dart';
+import '../../../../core/services/app_localizations.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/widgets/common_app_bar.dart';
 import '../../../../core/widgets/common_scaffold.dart';
@@ -34,15 +35,53 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   Widget build(BuildContext context) {
     final user = ref.watch(authProvider).user;
     final trip = ref.watch(tripQueryProvider);
+    final s = ref.watch(stringsProvider);
+    final langCode = ref.watch(languageProvider);
 
     return CommonScaffold(
       enableGlobalPopScope: false,
       appBar: CommonAppBar(
         title: 'LSD Travels',
-        subtitle: user != null ? 'Hello, ${user.fullName}' : 'Signature Luxury Coaches',
+        subtitle: user != null ? '${s.tr('hello')}, ${user.fullName}' : s.tr('signature_coaches'),
         showBrandBadge: true,
         automaticallyImplyLeading: false,
         actions: [
+          PopupMenuButton<String>(
+            tooltip: s.tr('language'),
+            initialValue: langCode,
+            onSelected: (code) async {
+              await ref.read(languageProvider.notifier).setLanguage(code);
+              if (user != null) {
+                await ref.read(authProvider.notifier).updateProfile({'preferredLanguage': code});
+              }
+            },
+            itemBuilder: (_) => AppStrings.supportedLanguages
+                .map(
+                  (l) => PopupMenuItem<String>(
+                    value: l['code']!,
+                    child: Text('${l['native']} (${l['name']})'),
+                  ),
+                )
+                .toList(),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                decoration: BoxDecoration(
+                  color: AppColors.accentRed.withValues(alpha: 0.1),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Text(
+                  langCode.toUpperCase(),
+                  style: const TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w800,
+                    color: AppColors.accentRed,
+                  ),
+                ),
+              ),
+            ),
+          ),
           IconButton(
             tooltip: 'Support & Help',
             onPressed: () => AppNavigator.push(context, AppRoutes.support),
@@ -65,38 +104,42 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                 key: const ValueKey('home_content'),
                 onRefresh: () =>
                     ref.read(tripQueryProvider.notifier).loadInitial(forceRefresh: true),
-                child: ListView(
+                child: SingleChildScrollView(
+                  physics: const AlwaysScrollableScrollPhysics(),
                   padding: const EdgeInsets.only(bottom: 24),
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.fromLTRB(16, 14, 16, 22),
-                      decoration: BoxDecoration(
-                        gradient: LinearGradient(
-                          begin: Alignment.topCenter,
-                          end: Alignment.bottomCenter,
-                          colors: Theme.of(context).brightness == Brightness.dark
-                              ? [AppColors.darkCard, AppColors.darkBackground]
-                              : [Colors.white, AppColors.background],
-                        ),
-                        borderRadius: const BorderRadius.vertical(bottom: Radius.circular(28)),
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Where are you travelling next?',
-                            style: Theme.of(context).textTheme.titleLarge,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.fromLTRB(16, 14, 16, 22),
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(
+                            begin: Alignment.topCenter,
+                            end: Alignment.bottomCenter,
+                            colors: Theme.of(context).brightness == Brightness.dark
+                                ? [AppColors.darkCard, AppColors.darkBackground]
+                                : [Colors.white, AppColors.background],
                           ),
-                          const SizedBox(height: 14),
-                          const SearchCardWidget(),
-                        ],
+                          borderRadius: const BorderRadius.vertical(bottom: Radius.circular(28)),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              s.tr('where_next'),
+                              style: Theme.of(context).textTheme.titleLarge,
+                            ),
+                            const SizedBox(height: 14),
+                            const SearchCardWidget(),
+                          ],
+                        ),
                       ),
-                    ),
-                    const Padding(
-                      padding: EdgeInsets.fromLTRB(16, 20, 16, 0),
-                      child: HomeSectionsWidget(),
-                    ),
-                  ],
+                      const Padding(
+                        padding: EdgeInsets.fromLTRB(16, 20, 16, 0),
+                        child: HomeSectionsWidget(),
+                      ),
+                    ],
+                  ),
                 ),
               ),
       ),

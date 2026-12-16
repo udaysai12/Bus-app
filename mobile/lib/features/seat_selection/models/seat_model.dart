@@ -84,7 +84,9 @@ class SeatModel {
     required this.layout2d,
     required this.layout3d,
     this.objectType = 'SEAT',
+    this.basePrice,
     this.dynamicDelta = 0,
+    this.fareBreakdown = const [],
     this.blockReason,
     this.lockedUntil,
     this.reservationGroupId,
@@ -109,7 +111,9 @@ class SeatModel {
   final SeatLayout2D layout2d;
   final SeatLayout3D layout3d;
   final String objectType;
+  final double? basePrice;
   final int dynamicDelta;
+  final List<Map<String, dynamic>> fareBreakdown;
   final String? blockReason;
   final DateTime? lockedUntil;
   final String? reservationGroupId;
@@ -151,7 +155,9 @@ class SeatModel {
       layout2d: layout2d,
       layout3d: layout3d,
       objectType: objectType,
+      basePrice: basePrice,
       dynamicDelta: dynamicDelta,
+      fareBreakdown: fareBreakdown,
       blockReason: blockReason,
       lockedUntil: clearLockedUntil ? null : (lockedUntil ?? this.lockedUntil),
       reservationGroupId: clearLockedUntil
@@ -192,7 +198,11 @@ class SeatModel {
       price: (json['price'] as num?)?.toDouble() ?? 0,
       availability: availability,
       objectType: objectType,
+      basePrice: (json['basePrice'] as num?)?.toDouble(),
       dynamicDelta: (json['dynamicDelta'] as num?)?.toInt() ?? 0,
+      fareBreakdown: (json['fareBreakdown'] as List<dynamic>? ?? const [])
+          .whereType<Map<String, dynamic>>()
+          .toList(),
       blockReason: json['blockReason']?.toString(),
       lockedUntil: json['lockedUntil'] != null
           ? DateTime.tryParse(json['lockedUntil'].toString())?.toLocal()

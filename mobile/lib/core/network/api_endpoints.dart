@@ -1,6 +1,7 @@
 abstract final class ApiEndpoints {
   static const String register = '/auth/register';
   static const String login = '/auth/login';
+  static const String googleLogin = '/auth/google';
   static const String sendOtp = '/auth/send-otp';
   static const String verifyOtp = '/auth/verify-otp';
   static const String refresh = '/auth/refresh';
@@ -20,6 +21,7 @@ abstract final class ApiEndpoints {
 
   static const String busesSearch = '/buses/search';
   static String busDetails(String busId) => '/buses/$busId';
+  static String busReliability(String busId) => '/buses/$busId/reliability';
   static String scheduleDetails(String scheduleId) => '/schedules/$scheduleId';
   static String scheduleTracking(String scheduleId) => '/schedules/$scheduleId/tracking';
   static String scheduleSeats(String scheduleId) => '/schedules/$scheduleId/seats';
@@ -37,6 +39,9 @@ abstract final class ApiEndpoints {
   static String bookingTicket(String id) => '/bookings/$id/ticket';
   static String cancelBooking(String id) => '/bookings/$id/cancel';
   static String bookingRefund(String id) => '/bookings/$id/refund';
+  static String bookingCrew(String id) => '/bookings/$id/crew';
+  static String bookingMaskedCall(String id) => '/bookings/$id/masked-call';
+  static String bookingResendTicket(String id) => '/bookings/$id/resend-ticket';
 
   static const String createPayment = '/payments/create';
   static const String verifyPayment = '/payments/verify';

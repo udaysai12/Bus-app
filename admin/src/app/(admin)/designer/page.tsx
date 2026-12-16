@@ -49,6 +49,7 @@ export default function DesignerControlPage() {
   const [scheduleSeats, setScheduleSeats] = useState<Array<Record<string, unknown>>>([]);
   const [blockReason, setBlockReason] = useState('Maintenance Hold');
   const [replacementBusId, setReplacementBusId] = useState('');
+  const [replacementPreview, setReplacementPreview] = useState<Record<string, unknown> | null>(null);
 
   // Bus photos
   const [photoBusId, setPhotoBusId] = useState('');
@@ -177,12 +178,22 @@ export default function DesignerControlPage() {
     await loadScheduleSeats(selectedScheduleId);
   };
 
+  const previewReplacement = async () => {
+    if (!selectedScheduleId || !replacementBusId) return;
+    const res = await apiClient.get(
+      `/admin/schedules/${selectedScheduleId}/replacement-preview`,
+      { params: { replacementBusId } }
+    );
+    setReplacementPreview((res.data?.data as Record<string, unknown>) ?? null);
+  };
+
   const replaceBus = async () => {
     if (!selectedScheduleId || !replacementBusId) return;
     const res = await apiClient.post(`/admin/schedules/${selectedScheduleId}/replace-bus`, {
       newBusId: replacementBusId,
       reason: 'Operational coach swap',
     });
+    setReplacementPreview(null);
     setNotice(`Replaced coach cleanly (${res.data?.data?.remappedCount ?? 0} seats mapped).`);
     await loadAll();
   };
@@ -445,6 +456,13 @@ export default function DesignerControlPage() {
             </div>
             <button
               type="button"
+              onClick={previewReplacement}
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-[#24272B] bg-white px-4 py-2.5 text-xs font-bold text-[#24272B]"
+            >
+              <span>Preview Compatibility</span>
+            </button>
+            <button
+              type="button"
               onClick={replaceBus}
               className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-[#24272B] px-4 py-2.5 text-xs font-bold text-white"
             >
@@ -452,6 +470,50 @@ export default function DesignerControlPage() {
               <span>Swap Replacement Bus</span>
             </button>
           </div>
+
+          {replacementPreview && (
+            <div className="space-y-2 rounded-xl border border-[#E1E4E7] bg-[#F8F9FA] p-3 text-xs">
+              <div className="flex flex-wrap items-center justify-between gap-2 font-bold text-[#24272B]">
+                <span>
+                  Capacity Delta: {String(replacementPreview.capacityDelta ?? 0)} • Confirmed Seats:{' '}
+                  {String(replacementPreview.confirmedSeatsCount ?? 0)} • Unmapped:{' '}
+                  {String(replacementPreview.unmappedCount ?? 0)}
+                </span>
+                {Array.isArray(replacementPreview.missingAmenities) &&
+                replacementPreview.missingAmenities.length > 0 ? (
+                  <span className="text-[#D84040]">
+                    Missing Amenities: {(replacementPreview.missingAmenities as string[]).join(', ')}
+                  </span>
+                ) : (
+                  <span className="text-[#23865B]">All amenities matched</span>
+                )}
+              </div>
+              <div className="grid gap-1.5 sm:grid-cols-2">
+                {((replacementPreview.mapping as Array<Record<string, unknown>>) ?? []).map((m, idx) => (
+                  <div
+                    key={idx}
+                    className="flex items-center justify-between rounded-lg bg-white px-2.5 py-1.5"
+                  >
+                    <span>
+                      {String(m.passengerName)} ({String(m.bookingPnr)}): {String(m.oldSeatNumber)} →{' '}
+                      <strong>{String(m.newSeatNumber ?? 'MANUAL')}</strong>
+                    </span>
+                    <span
+                      className={`font-bold ${
+                        String(m.matchType) === 'UNMAPPED'
+                          ? 'text-[#D84040]'
+                          : String(m.matchType) === 'EQUIVALENT'
+                            ? 'text-[#9C6509]'
+                            : 'text-[#23865B]'
+                      }`}
+                    >
+                      {String(m.matchType)}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
 
           <div className="grid grid-cols-3 gap-2 sm:grid-cols-6">
             {scheduleSeats.map((s) => (
@@ -594,7 +656,41 @@ export default function DesignerControlPage() {
       ) : (
         <div className="grid gap-5 lg:grid-cols-2">
           <div className="space-y-3 rounded-2xl border border-[#E1E4E7] bg-white p-4 sm:p-5">
-            <h3 className="text-sm font-extrabold text-[#24272B]">Live Fleet GPS Status</h3>
+            <h3 className="text-sm font-extrabold text-[#24272B]">Live Fleet GPS Map & Status</h3>
+            {(() => {
+              const livePin = telemetry.find(
+                (t) =>
+                  t.latestGps &&
+                  typeof (t.latestGps as Record<string, unknown>).latitude === 'number'
+              );
+              const gps = (livePin?.latestGps as Record<string, unknown> | undefined) ?? null;
+              const lat = gps ? Number(gps.latitude) : 17.385;
+              const lon = gps ? Number(gps.longitude) : 78.4867;
+              return (
+                <div className="overflow-hidden rounded-xl border border-[#E1E4E7]">
+                  <iframe
+                    title="Live Fleet OSM Map"
+                    className="h-52 w-full border-0"
+                    src={`https://www.openstreetmap.org/export/embed.html?bbox=${lon - 0.12}%2C${lat - 0.08}%2C${lon + 0.12}%2C${lat + 0.08}&layer=mapnik&marker=${lat}%2C${lon}`}
+                  />
+                  <div className="flex items-center justify-between bg-[#F8F9FA] px-3 py-1.5 text-[11px] text-[#555A60]">
+                    <span>
+                      {livePin
+                        ? `Active Pin: ${String(livePin.busName)} (${lat.toFixed(4)}, ${lon.toFixed(4)})`
+                        : 'OpenStreetMap Fleet View (Hyderabad Corridor Default)'}
+                    </span>
+                    <a
+                      href={`https://www.openstreetmap.org/?mlat=${lat}&mlon=${lon}#map=12/${lat}/${lon}`}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="font-bold text-[#C62835] hover:underline"
+                    >
+                      Open Full OSM
+                    </a>
+                  </div>
+                </div>
+              );
+            })()}
             {telemetry.map((t) => (
               <div
                 key={String(t.scheduleId)}

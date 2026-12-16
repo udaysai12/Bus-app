@@ -17,6 +17,14 @@ export interface DynamicSeatFareResult {
   adjustments: FareAdjustmentDetail[];
 }
 
+function departureBandForDate(dt: Date): 'NIGHT' | 'MORNING' | 'AFTERNOON' | 'EVENING' {
+  const hr = dt.getHours();
+  if (hr < 6) return 'NIGHT';
+  if (hr < 12) return 'MORNING';
+  if (hr < 17) return 'AFTERNOON';
+  return 'EVENING';
+}
+
 export function computeDynamicSeatFare(params: {
   scheduleBaseFare: number;
   seatMultiplier: number;
@@ -25,6 +33,8 @@ export function computeDynamicSeatFare(params: {
   departureTime: Date;
   operatorId: string;
   routeId: string;
+  fromStopOrder?: number;
+  toStopOrder?: number;
   fareRules: Array<{
     name: string;
     operatorId: string | null;
@@ -34,6 +44,10 @@ export function computeDynamicSeatFare(params: {
     maxOccupancyPct: number | null;
     daysBeforeDepartureMin: number | null;
     daysBeforeDepartureMax: number | null;
+    dayOfWeek?: number | null;
+    departureBand?: string | null;
+    fromStopOrder?: number | null;
+    toStopOrder?: number | null;
     multiplier: number;
     flatDelta: number;
     minFareGuardrail: number | null;
@@ -77,6 +91,29 @@ export function computeDynamicSeatFare(params: {
     if (
       rule.daysBeforeDepartureMax != null &&
       daysUntilDeparture > rule.daysBeforeDepartureMax
+    ) {
+      continue;
+    }
+    if (rule.dayOfWeek != null && params.departureTime.getDay() !== rule.dayOfWeek) {
+      continue;
+    }
+    if (
+      rule.departureBand &&
+      departureBandForDate(params.departureTime) !== rule.departureBand.toUpperCase()
+    ) {
+      continue;
+    }
+    if (
+      rule.fromStopOrder != null &&
+      params.fromStopOrder != null &&
+      params.fromStopOrder < rule.fromStopOrder
+    ) {
+      continue;
+    }
+    if (
+      rule.toStopOrder != null &&
+      params.toStopOrder != null &&
+      params.toStopOrder > rule.toStopOrder
     ) {
       continue;
     }
@@ -240,6 +277,10 @@ export async function createFareRule(input: {
   maxOccupancyPct?: number;
   daysBeforeDepartureMin?: number;
   daysBeforeDepartureMax?: number;
+  dayOfWeek?: number;
+  departureBand?: string;
+  fromStopOrder?: number;
+  toStopOrder?: number;
   multiplier: number;
   flatDelta?: number;
   minFareGuardrail?: number;
@@ -256,6 +297,10 @@ export async function createFareRule(input: {
       maxOccupancyPct: input.maxOccupancyPct ?? null,
       daysBeforeDepartureMin: input.daysBeforeDepartureMin ?? null,
       daysBeforeDepartureMax: input.daysBeforeDepartureMax ?? null,
+      dayOfWeek: input.dayOfWeek ?? null,
+      departureBand: input.departureBand || null,
+      fromStopOrder: input.fromStopOrder ?? null,
+      toStopOrder: input.toStopOrder ?? null,
       multiplier: input.multiplier,
       flatDelta: input.flatDelta ?? 0,
       minFareGuardrail: input.minFareGuardrail ?? null,
@@ -293,4 +338,47 @@ export async function createFestival(input: {
 export async function deleteFestival(id: string) {
   await prisma.festivalCalendar.delete({ where: { id } });
   return { deleted: true };
+}
+
+export async function manualFareOverride(input: {
+  scheduleId: string;
+  newBaseFare: number;
+  seatId?: string;
+  reason: string;
+  actorUserId: string;
+}) {
+  const schedule = await prisma.busSchedule.findUnique({ where: { id: input.scheduleId } });
+  if (!schedule) throw new NotFoundError('Bus schedule not found');
+  if (!input.reason.trim()) throw new BadRequestError('Reason is required for fare override');
+
+  const oldFare = schedule.baseFare;
+  const newFare = Math.max(50, Math.round(input.newBaseFare));
+
+  const [, audit] = await prisma.$transaction([
+    prisma.busSchedule.update({
+      where: { id: schedule.id },
+      data: { baseFare: newFare },
+    }),
+    prisma.fareOverrideAudit.create({
+      data: {
+        scheduleId: schedule.id,
+        seatId: input.seatId || null,
+        oldFare,
+        newFare,
+        ruleName: 'MANUAL_ADMIN_OVERRIDE',
+        reason: input.reason.trim(),
+        actorUserId: input.actorUserId,
+      },
+    }),
+  ]);
+
+  return audit;
+}
+
+export async function listFareOverrideAudits(scheduleId?: string) {
+  return prisma.fareOverrideAudit.findMany({
+    where: scheduleId ? { scheduleId } : undefined,
+    orderBy: { createdAt: 'desc' },
+    take: 100,
+  });
 }

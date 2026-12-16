@@ -59,6 +59,7 @@ function OperationsContent() {
 
   const [bookings, setBookings] = useState<Array<Record<string, unknown>>>([]);
   const [coupons, setCoupons] = useState<Array<Record<string, unknown>>>([]);
+  const [couponAnalytics, setCouponAnalytics] = useState<Array<Record<string, unknown>>>([]);
   const [users, setUsers] = useState<Array<Record<string, unknown>>>([]);
   const [conductors, setConductors] = useState<Array<Record<string, unknown>>>([]);
   const [roleAccounts, setRoleAccounts] = useState<Array<Record<string, unknown>>>([]);
@@ -78,10 +79,12 @@ function OperationsContent() {
     minBookingAmount: '500',
     usageLimit: '100',
     perUserLimit: '1',
+    perDayLimit: '',
     maxTotalBudget: '',
     validFrom: '',
     validUntil: '',
     firstBookingOnly: false,
+    isStackable: false,
     operatorId: '',
     routeId: '',
     channel: '',
@@ -137,9 +140,10 @@ function OperationsContent() {
     setLoading(true);
     setLoadError('');
     try {
-      const [b, c, u, cond, rolesRes, ops, rts, r] = await Promise.all([
+      const [b, c, cAn, u, cond, rolesRes, ops, rts, r] = await Promise.all([
         apiClient.get('/admin/bookings', { params: pnr ? { pnr } : undefined }),
         apiClient.get('/admin/coupons'),
+        apiClient.get('/admin/coupons/analytics'),
         apiClient.get('/admin/users'),
         apiClient.get('/admin/conductors'),
         apiClient.get('/admin/roles'),
@@ -150,6 +154,7 @@ function OperationsContent() {
       const opList = (ops.data.data as Array<Record<string, unknown>>) ?? [];
       setBookings(b.data.data);
       setCoupons(c.data.data);
+      setCouponAnalytics((cAn.data?.data as Array<Record<string, unknown>>) ?? []);
       setUsers(u.data.data);
       setConductors(cond.data.data);
       setRoleAccounts((rolesRes.data.data as Array<Record<string, unknown>>) ?? []);
@@ -241,6 +246,8 @@ function OperationsContent() {
         minBookingAmount: Number(couponForm.minBookingAmount) || 0,
         usageLimit: Math.max(1, Number(couponForm.usageLimit) || 100),
         perUserLimit: Math.max(0, Number(couponForm.perUserLimit ?? 1)),
+        perDayLimit: couponForm.perDayLimit ? Number(couponForm.perDayLimit) : undefined,
+        isStackable: couponForm.isStackable,
         maxTotalBudget: couponForm.maxTotalBudget ? Number(couponForm.maxTotalBudget) : undefined,
         validFrom: `${couponForm.validFrom}T00:00:00.000Z`,
         validUntil: `${couponForm.validUntil}T23:59:59.999Z`,
@@ -599,6 +606,7 @@ function OperationsContent() {
         {activeTab === 'offers' && (
           <OffersSection
             coupons={coupons}
+            couponAnalytics={couponAnalytics}
             operators={operators}
             routes={routes}
             form={couponForm}

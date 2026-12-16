@@ -44,3 +44,11 @@ export const resetPasswordSchema = z.object({
   otp: z.string().trim().length(6),
   newPassword: z.string().min(6).max(72),
 });
+
+export const googleAuthSchema = z.object({
+  idToken: z.string().trim().min(10).optional(),
+  email: z.string().trim().email().optional(),
+  fullName: z.string().trim().min(2).max(100).optional(),
+  googleId: z.string().trim().min(4).max(128).optional(),
+  avatarUrl: z.string().url().optional(),
+});

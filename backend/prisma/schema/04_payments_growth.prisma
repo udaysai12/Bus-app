@@ -89,6 +89,10 @@ model Coupon {
   maxTotalBudget   Float?          @map("max_total_budget")
   spentBudget      Float           @default(0) @map("spent_budget")
   perUserLimit     Int             @default(5) @map("per_user_limit")
+  perDayLimit      Int?            @map("per_day_limit")
+  isStackable      Boolean         @default(false) @map("is_stackable")
+  viewsCount       Int             @default(0) @map("views_count")
+  applicationsCount Int            @default(0) @map("applications_count")
   isActive         Boolean         @default(true) @map("is_active")
   createdAt        DateTime        @default(now()) @map("created_at")
 
@@ -251,6 +255,10 @@ model FareRule {
   maxOccupancyPct        Float?    @map("max_occupancy_pct")
   daysBeforeDepartureMin Int?      @map("days_before_departure_min")
   daysBeforeDepartureMax Int?      @map("days_before_departure_max")
+  dayOfWeek              Int?      @map("day_of_week")
+  departureBand          String?   @map("departure_band")
+  fromStopOrder          Int?      @map("from_stop_order")
+  toStopOrder            Int?      @map("to_stop_order")
   multiplier             Float     @default(1.0)
   flatDelta              Float     @default(0) @map("flat_delta")
   minFareGuardrail       Float?    @map("min_fare_guardrail")
@@ -410,4 +418,94 @@ model DeviceSyncEvent {
 
   @@index([scheduleId, processedAt])
   @@map("device_sync_events")
+}
+
+model FareOverrideAudit {
+  id          String   @id @default(uuid())
+  scheduleId  String   @map("schedule_id")
+  seatId      String?  @map("seat_id")
+  oldFare     Float    @map("old_fare")
+  newFare     Float    @map("new_fare")
+  ruleName    String?  @map("rule_name")
+  reason      String
+  actorUserId String   @map("actor_user_id")
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  @@index([scheduleId, createdAt])
+  @@map("fare_override_audits")
+}
+
+model BusExpense {
+  id              String   @id @default(uuid())
+  operatorId      String   @map("operator_id")
+  busId           String?  @map("bus_id")
+  scheduleId      String?  @map("schedule_id")
+  category        String
+  amount          Float
+  description     String
+  incurredAt      DateTime @default(now()) @map("incurred_at")
+  createdByUserId String?  @map("created_by_user_id")
+  createdAt       DateTime @default(now()) @map("created_at")
+
+  operator BusOperator @relation(fields: [operatorId], references: [id], onDelete: Cascade)
+  bus      Bus?        @relation(fields: [busId], references: [id], onDelete: SetNull)
+
+  @@index([operatorId, incurredAt])
+  @@map("bus_expenses")
+}
+
+model MaintenanceRecord {
+  id              String    @id @default(uuid())
+  operatorId      String    @map("operator_id")
+  busId           String    @map("bus_id")
+  title           String
+  description     String?
+  status          String    @default("SCHEDULED")
+  cost            Float     @default(0)
+  odometerKm      Int?      @map("odometer_km")
+  scheduledDate   DateTime  @map("scheduled_date")
+  completedAt     DateTime? @map("completed_at")
+  createdByUserId String?   @map("created_by_user_id")
+  createdAt       DateTime  @default(now()) @map("created_at")
+
+  operator BusOperator @relation(fields: [operatorId], references: [id], onDelete: Cascade)
+  bus      Bus         @relation(fields: [busId], references: [id], onDelete: Cascade)
+
+  @@index([operatorId, status])
+  @@map("maintenance_records")
+}
+
+model StaffAttendance {
+  id             String   @id @default(uuid())
+  operatorId     String   @map("operator_id")
+  staffUserId    String   @map("staff_user_id")
+  scheduleId     String?  @map("schedule_id")
+  attendanceDate DateTime @map("attendance_date")
+  status         String   @default("PRESENT")
+  notes          String?
+  markedByUserId String?  @map("marked_by_user_id")
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  operator BusOperator @relation(fields: [operatorId], references: [id], onDelete: Cascade)
+
+  @@index([operatorId, attendanceDate])
+  @@index([staffUserId, attendanceDate])
+  @@map("staff_attendance")
+}
+
+model CommunicationLog {
+  id        String   @id @default(uuid())
+  bookingId String?  @map("booking_id")
+  userId    String?  @map("user_id")
+  channel   String
+  recipient String
+  message   String
+  provider  String   @default("MOCK")
+  status    String   @default("QUEUED")
+  metadata  Json     @default("{}")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@index([bookingId, createdAt])
+  @@index([channel, createdAt])
+  @@map("communication_logs")
 }

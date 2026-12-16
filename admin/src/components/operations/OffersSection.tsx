@@ -18,10 +18,12 @@ export interface CouponFormValues {
   minBookingAmount: string;
   usageLimit: string;
   perUserLimit: string;
+  perDayLimit: string;
   maxTotalBudget: string;
   validFrom: string;
   validUntil: string;
   firstBookingOnly: boolean;
+  isStackable: boolean;
   operatorId: string;
   routeId: string;
   channel: '' | 'ONLINE' | 'COUNTER' | 'CONDUCTOR';
@@ -30,6 +32,7 @@ export interface CouponFormValues {
 
 interface OffersSectionProps {
   coupons: Array<Record<string, unknown>>;
+  couponAnalytics?: Array<Record<string, unknown>>;
   operators: Array<Record<string, unknown>>;
   routes: Array<Record<string, unknown>>;
   form: CouponFormValues;
@@ -44,6 +47,7 @@ interface OffersSectionProps {
 
 export function OffersSection({
   coupons,
+  couponAnalytics = [],
   operators,
   routes,
   form,
@@ -320,6 +324,34 @@ export function OffersSection({
             />
           </div>
 
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div>
+              <label className="mb-1 block text-xs font-semibold text-[#555A60]">
+                Per Day Limit (Optional)
+              </label>
+              <input
+                type="number"
+                min={0}
+                placeholder="No daily cap"
+                className={FIELD_CLS}
+                value={form.perDayLimit}
+                onChange={(e) =>
+                  onFormChange((p) => ({ ...p, perDayLimit: e.target.value }))
+                }
+              />
+            </div>
+            <label className="mt-5 flex cursor-pointer items-center gap-2 rounded-xl bg-[#F8F9FA] px-3 py-2 text-xs font-semibold text-[#555A60]">
+              <input
+                type="checkbox"
+                checked={form.isStackable}
+                onChange={(e) =>
+                  onFormChange((p) => ({ ...p, isStackable: e.target.checked }))
+                }
+              />
+              <span>Stackable Promo</span>
+            </label>
+          </div>
+
           <label className="flex cursor-pointer items-center gap-2 rounded-xl bg-[#F8F9FA] px-3 py-2 text-xs font-semibold text-[#555A60]">
             <input
               type="checkbox"
@@ -498,6 +530,31 @@ export function OffersSection({
                 </div>
               );
             })}
+          </div>
+        )}
+
+        {couponAnalytics.length > 0 && (
+          <div className="mt-6 border-t border-[#E1E4E7] pt-5">
+            <h3 className="m-0 mb-3 text-sm font-extrabold text-[#24272B]">
+              Campaign Analytics & Conversion ROI
+            </h3>
+            <div className="space-y-2">
+              {couponAnalytics.slice(0, 8).map((a) => (
+                <div
+                  key={String(a.id)}
+                  className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#E1E4E7] bg-[#F8F9FA] px-3 py-2.5 text-xs"
+                >
+                  <div>
+                    <span className="font-bold text-[#24272B]">{String(a.code)}</span> • Uses:{' '}
+                    {String(a.usedCount)}/{String(a.usageLimit)} • Apps: {String(a.applicationsCount)}
+                  </div>
+                  <div className="font-semibold text-[#555A60]">
+                    Conv: {String(a.conversionRatePct)}% • Cost: ₹{String(a.discountCost)} • Rev: ₹
+                    {String(a.incrementalRevenue)}
+                  </div>
+                </div>
+              ))}
+            </div>
           </div>
         )}
       </section>

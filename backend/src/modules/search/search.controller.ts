@@ -1,5 +1,6 @@
 import { NextFunction, Request, Response } from 'express';
 import { sendSuccess } from '../../utils/apiResponse';
+import { getBusReliabilityScore } from '../finance/operationsErp.service';
 import * as searchService from './search.service';
 
 export async function search(req: Request, res: Response, next: NextFunction): Promise<void> {
@@ -52,6 +53,19 @@ export async function roundTripOptions(
       req.query as Record<string, unknown>
     );
     sendSuccess(res, data, 'Round-trip & smart return options retrieved');
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function busReliability(
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  try {
+    const data = await getBusReliabilityScore(String(req.params.busId));
+    sendSuccess(res, data, 'Service reliability score retrieved');
   } catch (err) {
     next(err);
   }

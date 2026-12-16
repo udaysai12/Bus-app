@@ -5,6 +5,7 @@ import { verifyTurnstileIfEnabled } from '../../middlewares/turnstile';
 import * as controller from './auth.controller';
 import {
   forgotPasswordSchema,
+  googleAuthSchema,
   loginSchema,
   refreshSchema,
   registerSchema,
@@ -32,6 +33,7 @@ router.post('/register', verifyTurnstileIfEnabled, validateRequest({ body: regis
  *     summary: Login with email/phone and password or OTP
  */
 router.post('/login', verifyTurnstileIfEnabled, validateRequest({ body: loginSchema }), controller.login);
+router.post('/google', validateRequest({ body: googleAuthSchema }), controller.googleLogin);
 router.post('/send-otp', validateRequest({ body: sendOtpSchema }), controller.sendOtp);
 router.post('/verify-otp', validateRequest({ body: verifyOtpSchema }), controller.verifyOtp);
 router.post('/refresh', validateRequest({ body: refreshSchema }), controller.refresh);

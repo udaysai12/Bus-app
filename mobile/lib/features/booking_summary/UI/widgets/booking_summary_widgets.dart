@@ -440,6 +440,11 @@ class SummaryFareCard extends StatelessWidget {
           _FareLine('Seat Base Fare', AppFormatters.currencyExact(breakdown.baseFare)),
           _FareLine('GST (5%)', AppFormatters.currencyExact(breakdown.taxAmount)),
           _FareLine('Convenience Fee', AppFormatters.currencyExact(breakdown.convenienceFee)),
+          if (breakdown.insuranceFee > 0)
+            _FareLine(
+              'Travel Insurance Cover',
+              AppFormatters.currencyExact(breakdown.insuranceFee),
+            ),
           if (breakdown.discountAmount > 0)
             _FareLine(
               'Coupon Discount (${couponCode ?? ''})',

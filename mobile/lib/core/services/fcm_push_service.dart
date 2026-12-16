@@ -13,7 +13,7 @@ import 'destination_alert_service.dart';
 Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {
   try {
     if (Firebase.apps.isEmpty) {
-      await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
+      await _initFirebaseCore();
     }
     if (message.data['type'] == 'DESTINATION_ALERT' &&
         message.notification == null) {
@@ -31,6 +31,15 @@ Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {
   }
 }
 
+Future<void> _initFirebaseCore() async {
+  final options = DefaultFirebaseOptions.currentPlatform;
+  if (options.apiKey.isNotEmpty) {
+    await Firebase.initializeApp(options: options);
+  } else {
+    await Firebase.initializeApp();
+  }
+}
+
 class FcmPushService {
   FcmPushService._();
 
@@ -39,7 +48,7 @@ class FcmPushService {
   static Future<void> initializeFirebase() async {
     try {
       if (Firebase.apps.isEmpty) {
-        await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
+        await _initFirebaseCore();
       }
       FirebaseMessaging.onBackgroundMessage(firebaseMessagingBackgroundHandler);
     } catch (_) {
